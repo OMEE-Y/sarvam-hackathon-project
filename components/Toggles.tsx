@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 
 const subs = new Set<() => void>();
 let listening = false;
+const getServerSnapshot = () => false;
 
 function notify() {
   subs.forEach(fn => fn());
@@ -44,7 +45,7 @@ function useRootClass(name: string) {
       typeof document !== 'undefined'
         ? document.documentElement.classList.contains(name)
         : false,
-    () => false
+    getServerSnapshot
   );
 }
 

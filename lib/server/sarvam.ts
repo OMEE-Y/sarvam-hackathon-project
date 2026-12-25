@@ -106,7 +106,11 @@ export async function speechToText(
   if (isDemo()) return demo.stt();
   const dataUrlMatch = /^data:([^;]+);base64,(.+)$/s.exec(audio.trim());
   const resolvedMime = (dataUrlMatch?.[1] || mimeType || 'audio/wav').trim();
-  const cleanBase64 = dataUrlMatch ? dataUrlMatch[2] : audio.includes(',') ? audio.split(',')[1] : audio;
+  const cleanBase64 = dataUrlMatch
+    ? dataUrlMatch[2]
+    : audio.includes(',')
+      ? audio.split(',')[1]
+      : audio;
 
   const form = new FormData();
   form.append(
@@ -131,11 +135,13 @@ export async function translate(o: {
   tone?: string;
   gender?: string;
 }): Promise<string> {
+  const trimmed = o.text.trim();
+  if (!trimmed) return '';
   const source = o.source ?? 'auto';
-  if (source === o.target) return o.text;
-  if (isDemo()) return demo.translate(o.text, o.target);
+  if (source === o.target) return trimmed;
+  if (isDemo()) return demo.translate(trimmed, o.target);
   const parts: string[] = [];
-  for (const input of chunk(o.text, 1000)) {
+  for (const input of chunk(trimmed, 1000)) {
     try {
       const d = await call(
         '/translate',
@@ -171,10 +177,12 @@ export async function transliterate(
   source: Lang,
   target: Lang
 ): Promise<string> {
-  if (source === target) return text;
-  if (isDemo()) return `[demo romanised] ${text}`;
+  const trimmed = text.trim();
+  if (!trimmed) return '';
+  if (source === target) return trimmed;
+  if (isDemo()) return `[demo romanised] ${trimmed}`;
   const parts: string[] = [];
-  for (const input of chunk(text, 1000)) {
+  for (const input of chunk(trimmed, 1000)) {
     const d = await call(
       '/transliterate',
       post({ input, source_language_code: source, target_language_code: target })

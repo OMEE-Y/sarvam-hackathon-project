@@ -2,108 +2,40 @@ import Link from 'next/link';
 import { Toggles } from '@/components/Toggles';
 import { LANGS } from '@/lib/languages';
 
-type StepItem = {
-  num: string;
-  hi: string;
-  en: string;
-  desc: string;
-};
+const STEPS = [
+  ['१', 'बोलिए · Speak', 'Talk in your language. Saaras transcribes it.'],
+  ['२', 'बदलिए · Translate', 'Mayura adapts it into everyday Indian languages.'],
+  ['३', 'भेजिए · Send', 'Bulbul speaks it. Share a link; they reply by voice.'],
+] as const;
 
-type CardItem = {
-  title: string;
-  desc: string;
-};
+const FEATURES = [
+  ['Voice letter links', 'One tap to listen—no app or sign-up needed.'],
+  ['Two-way replies', 'They speak back; you read and hear it in yours.'],
+  ['Live talk', 'Two languages, one shared phone conversation.'],
+  ['Read it to me', 'Snap a letter or notice and hear it explained.'],
+  ['AI letter writer', 'Rough notes turned into a warm spoken letter.'],
+  ['Festival letters', 'Diwali, Eid, Onam, Pongal, birthdays, and more.'],
+  ['Memory book', 'Preserve elders’ stories in their own voice.'],
+  ['Call reminders', 'Streaks, birthdays, and gentle family reminders.'],
+] as const;
 
-const STEPS: readonly StepItem[] = [
-  {
-    num: '१',
-    hi: 'बोलिए',
-    en: 'Speak',
-    desc: 'Talk in Hindi, English or any supported language. Saaras writes it down.',
-  },
-  {
-    num: '२',
-    hi: 'बदलिए',
-    en: 'Translate',
-    desc: 'Mayura turns it into everyday Marathi, Tamil, Bengali and more.',
-  },
-  {
-    num: '३',
-    hi: 'भेजिए',
-    en: 'Send',
-    desc: 'Bulbul gives it a voice. Share a link, and they reply by speaking.',
-  },
-];
-
-const FEATURES: readonly CardItem[] = [
-  {
-    title: 'Voice letter links',
-    desc: 'They tap and listen. No app, no sign up.',
-  },
-  {
-    title: 'Two-way replies',
-    desc: 'They speak back, you read it in your language.',
-  },
-  {
-    title: 'Live talk',
-    desc: 'Two people, two languages, one phone.',
-  },
-  {
-    title: 'Read it to me',
-    desc: 'Photograph a letter or notice and hear it explained.',
-  },
-  {
-    title: 'AI letter writer',
-    desc: 'A few rough points become a warm letter.',
-  },
-  {
-    title: 'Festival letters',
-    desc: 'Diwali, Eid, Onam, Pongal, birthdays and more.',
-  },
-  {
-    title: 'Memory book',
-    desc: 'Keep elders’ stories in their own voice.',
-  },
-  {
-    title: 'Call reminders',
-    desc: 'Streaks, birthdays and calendar reminders.',
-  },
-];
-
-const USES: readonly CardItem[] = [
-  {
-    title: 'Grandchildren',
-    desc: 'Talk to Nani in her language, even if you never learned it.',
-  },
-  {
-    title: 'Working away from home',
-    desc: 'Send a two minute voice letter between shifts, and remember to call.',
-  },
-  {
-    title: 'Two mother tongues',
-    desc: 'Help in-laws and relatives understand each other.',
-  },
-  {
-    title: 'Elders who find reading hard',
-    desc: 'Hear a bank notice or wedding card in plain words.',
-  },
-  {
-    title: 'Family history',
-    desc: 'Record how Dada reached the city, before the story is lost.',
-  },
-  {
-    title: 'Friends and teachers',
-    desc: 'Thank someone in the language they feel at home in.',
-  },
-];
+const USES = [
+  ['Grandchildren', 'Speak with Nani in her language, even if you never learned it.'],
+  ['Away from home', 'Send a voice letter between shifts and stay close.'],
+  ['Two mother tongues', 'Bridge language gaps across relatives and in-laws.'],
+  ['Elders & notices', 'Hear bank letters or invitations in plain words.'],
+  ['Family history', 'Capture Dada’s stories before they fade.'],
+  ['Friends & teachers', 'Say thanks in the language they feel most at home in.'],
+] as const;
 
 export default function Landing() {
   return (
     <>
       <div className="toran" aria-hidden="true" />
+
       <nav
         aria-label="Primary"
-        className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2"
+        className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3"
       >
         <span className="font-display text-2xl text-sindoor">चिट्ठी</span>
         <div className="flex items-center gap-2">
@@ -114,106 +46,123 @@ export default function Landing() {
         </div>
       </nav>
 
-      <main id="main" className="mx-auto max-w-5xl px-4">
-        <header className="jharokha px-5 pb-12 pt-16 text-center">
+      <main id="main" className="mx-auto max-w-5xl space-y-14 px-4 pb-6">
+        <header className="jharokha px-5 pb-12 pt-14 text-center">
           <div className="mandala" aria-hidden="true" />
-          <div className="relative">
-            <p className="text-[#ffe8b8]">॥ नमस्ते ॥</p>
+          <div className="relative space-y-4">
+            <p className="text-sm tracking-widest text-[#ffe8b8]">॥ नमस्ते ॥</p>
             <h1 className="font-display text-4xl leading-tight text-[#ffd37a] sm:text-6xl">
               अपनी भाषा में बोलिए,
               <br />
               उनकी भाषा में पहुँचे
             </h1>
-            <p className="mx-auto mt-4 max-w-xl text-lg">
-              Speak yours, they hear theirs. Voice letters for the people you keep
+            <p className="mx-auto max-w-xl text-base text-[#fff7e6]/90 sm:text-lg">
+              Speak yours, they hear theirs. Voice letters for the family you keep
               meaning to call.
             </p>
-            <div className="mt-7 flex flex-wrap justify-center gap-3">
-              <Link href="/app#write" className="btn btn-primary text-lg">
+            <div className="flex flex-wrap justify-center gap-3 pt-2">
+              <Link href="/app#write" className="btn btn-primary text-base sm:text-lg">
                 पहली चिट्ठी लिखें · Write a letter
               </Link>
               <a
-                href="#how"
-                className="btn border-[#ffd37a] bg-transparent text-[#fff7e6]"
+                href="#film"
+                className="btn border-[#ffd37a]/80 bg-black/20 text-[#fff7e6] hover:bg-black/35"
               >
-                How it works
+                Watch film
               </a>
             </div>
           </div>
         </header>
 
         <ul
-          className="my-8 flex flex-wrap justify-center gap-2"
+          className="flex flex-wrap justify-center gap-2"
           aria-label="Supported languages"
         >
           {LANGS.map(l => (
             <li
               key={l.code}
-              className="rounded-full border border-line bg-card px-4 py-1.5"
+              className="rounded-full border border-line bg-card px-3.5 py-1 text-sm shadow-2xs"
             >
               {l.native}
             </li>
           ))}
         </ul>
 
-        <section id="how" className="scroll-mt-8">
+        <section id="film" className="scroll-mt-8 space-y-4">
+          <div className="text-center">
+            <h2 className="font-display text-3xl text-sindoor">
+              फ़िल्म · Chitthi in action
+            </h2>
+            <p className="mt-1 text-sm text-muted">
+              Voice letters, cross-language replies, live talk, and family memories.
+            </p>
+          </div>
+          <div className="card !my-0 overflow-hidden p-2.5 sm:p-4">
+            <video
+              src="/chitthi-film-720p.mp4"
+              controls
+              playsInline
+              preload="metadata"
+              className="aspect-video w-full rounded-xl bg-black"
+            />
+          </div>
+        </section>
+
+        <section id="how" className="scroll-mt-8 space-y-4">
           <h2 className="text-center font-display text-3xl text-sindoor">
             कैसे चलता है · How it works
           </h2>
-          <div className="divider" />
           <ol className="grid gap-4 md:grid-cols-3">
-            {STEPS.map(step => (
-              <li key={step.num} className="card airmail">
-                <span className="font-display text-4xl text-genda">{step.num}</span>
-                <h3 className="font-display text-2xl">
-                  {step.hi} <span className="text-base text-muted">{step.en}</span>
-                </h3>
-                <p>{step.desc}</p>
+            {STEPS.map(([num, title, desc]) => (
+              <li key={num} className="card airmail !my-0 flex flex-col gap-1.5">
+                <span className="font-display text-3xl text-genda">{num}</span>
+                <h3 className="font-display text-xl">{title}</h3>
+                <p className="text-sm text-muted sm:text-base">{desc}</p>
               </li>
             ))}
           </ol>
         </section>
 
-        <section className="mt-12">
+        <section className="space-y-4">
           <h2 className="text-center font-display text-3xl text-sindoor">
             क्या-क्या मिलेगा · Features
           </h2>
-          <div className="divider" />
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {FEATURES.map(item => (
-              <article key={item.title} className="card !my-0 border-t-4 border-t-genda">
-                <h3 className="text-lg font-semibold">{item.title}</h3>
-                <p className="text-muted">{item.desc}</p>
+            {FEATURES.map(([title, desc]) => (
+              <article
+                key={title}
+                className="card !my-0 border-t-4 border-t-genda transition hover:-translate-y-0.5"
+              >
+                <h3 className="font-semibold">{title}</h3>
+                <p className="mt-1 text-sm text-muted">{desc}</p>
               </article>
             ))}
           </div>
         </section>
 
-        <section className="mt-12">
+        <section className="space-y-4">
           <h2 className="text-center font-display text-3xl text-sindoor">
             किसके लिए · Who it helps
           </h2>
-          <div className="divider" />
-          <div className="grid gap-3 md:grid-cols-3">
-            {USES.map(item => (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {USES.map(([title, desc]) => (
               <article
-                key={item.title}
-                className="card !my-0 rounded-t-[3rem] text-center"
+                key={title}
+                className="card !my-0 rounded-t-[2.5rem] text-center"
               >
-                <h3 className="font-display text-xl text-neela">{item.title}</h3>
-                <p>{item.desc}</p>
+                <h3 className="font-display text-xl text-neela">{title}</h3>
+                <p className="mt-1 text-sm text-muted">{desc}</p>
               </article>
             ))}
           </div>
         </section>
 
-        <section className="card mt-12 text-center">
+        <section className="card !my-0 border-l-[6px] border-l-sindoor text-center">
           <h2 className="font-display text-2xl">आज ही किसी को याद कीजिए</h2>
-          <p className="text-muted">
-            Your family list stays in your browser. Audio and text go to Sarvam AI
-            for processing.
+          <p className="mx-auto mt-1 max-w-lg text-sm text-muted sm:text-base">
+            Your family list stays in your browser; voice and text are processed with Sarvam AI.
           </p>
-          <Link href="/app" className="btn btn-primary mt-3">
+          <Link href="/app" className="btn btn-primary mt-4">
             शुरू करें · Get started
           </Link>
         </section>
@@ -221,10 +170,10 @@ export default function Landing() {
 
       <footer className="mx-auto max-w-5xl px-4 py-8 text-center">
         <div className="warli" aria-hidden="true" />
-        <p className="mt-3 font-display text-xl text-sindoor">
-          रिश्ते बोलने से बनते हैं
+        <p className="mt-3 font-display text-xl text-sindoor">रिश्ते बोलने से बनते हैं</p>
+        <p className="text-xs text-muted sm:text-sm">
+          Built with Sarvam AI · Call Family More
         </p>
-        <p className="text-sm text-muted">Built with Sarvam AI · Call Family More</p>
       </footer>
     </>
   );

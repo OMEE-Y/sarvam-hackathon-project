@@ -19,7 +19,12 @@ const storyDataSchema = z.object({
   tags: z.array(z.string().min(1)).min(1),
 });
 
-const repliesDataSchema = z.array(z.string().min(1));
+const repliesDataSchema = z.array(
+  z
+    .string()
+    .transform(s => s.replace(/^\s*[-•*]\s*/, '').trim())
+    .pipe(z.string().min(1))
+);
 
 function validateTaskData(task: z.output<typeof aiSchema>['task'], rawText: string) {
   if (!['starters', 'story', 'replies'].includes(task)) return null;

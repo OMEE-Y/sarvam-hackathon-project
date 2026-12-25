@@ -1,4 +1,4 @@
-import { body, check, limit, respond, ApiError } from '@/lib/server/http';
+import { check, limit, respond, ApiError } from '@/lib/server/http';
 import { letterIdSchema, replySchema } from '@/lib/schemas';
 import { addReply, getLetter, newId, MAX_REPLIES } from '@/lib/server/letters';
 import { speechToText, translate } from '@/lib/server/sarvam';
@@ -34,7 +34,11 @@ export const POST = (req: Request, { params }: { params: Promise<{ id: string }>
     if (hasAudio) {
       const parsed = check(replySchema, { audio: raw.audio, mime: raw.mime });
       audio = parsed.audio;
-      const heard = await speechToText(audio, 'unknown');
+      const heard = await speechToText(
+        audio,
+        'unknown',
+        typeof raw.mime === 'string' && raw.mime.trim() ? raw.mime.trim() : 'audio/webm'
+      );
       transcript = heard.transcript.trim();
       sourceLang = heard.language ?? 'auto';
       if (!transcript && !typedText) {
