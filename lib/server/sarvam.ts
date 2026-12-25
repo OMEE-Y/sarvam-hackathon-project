@@ -1,0 +1,288 @@
+// Every Sarvam API call lives here. Docs: https://docs.sarvam.ai
+import { ApiError } from './http';
+import { apiKey, isDemo } from './env';
+import * as demo from './demo';
+import type { Lang } from '../languages';
+
+const BASE = 'https://api.sarvam.ai';
+const FRIENDLY: Record<number, string> = {
+  402: 'Sarvam credits are over. Add credits on the Indus dashboard.',
+  403: 'Sarvam rejected the API key. Check SARVAM_API_KEY.',
+  429: 'Sarvam is busy. Wait a few seconds and try again.',
+};
+
+async function call(path: string, init: RequestInit = {}): Promise<any> {
+  let res: Response;
+  try {
+    res = await fetch(BASE + path, {
+      ...init,
+      cache: 'no-store',
+      signal: AbortSignal.timeout(55_000),
+      headers: {
+        'api-subscription-key': apiKey(),
+        ...(init.headers as Record<string, string> | undefined),
+      },
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'TimeoutError') {
+      throw new ApiError(504, 'Sarvam took too long to respond. Try again.');
+    }
+    throw new ApiError(502, 'Could not reach Sarvam. Check your network and try again.');
+  }
+
+  const data: any = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const detail =
+      data?.error?.message ?? data?.detail ?? data?.message ?? `Sarvam error ${res.status}`;
+    // 401/403 would look like the visitor's fault, so report them as a server problem.
+    throw new ApiError(
+      res.status === 401 || res.status === 403 ? 502 : res.status,
+      FRIENDLY[res.status] ?? String(detail)
+    );
+  }
+  return data;
+}
+
+const post = (b: unknown): RequestInit => ({
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify(b),
+});
+
+function sanitizeSpokenText(input: string): string {
+  return input
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s*>\s?/gm, '')
+    .replace(/^\s*[-*+]\s+/gm, '')
+    .replace(/[*_~|#\\]+/g, ' ')
+    .replace(/[ \t]+([.,!?;:।॥])/g, '$1')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function clampPace(pace: number): number {
+  if (!Number.isFinite(pace)) return 1.0;
+  return Math.min(2.0, Math.max(0.5, pace));
+}
+
+/** Split long text at sentence ends, including the Devanagari danda. */
+export function chunk(text: string, max: number): string[] {
+  const out: string[] = [];
+  let rest = text.trim();
+  while (rest.length > max) {
+    const head = rest.slice(0, max);
+    let cut = -1;
+    for (const m of head.matchAll(/[.!?।॥\n]/g)) {
+      if (m.index !== undefined) cut = m.index + 1;
+    }
+    if (cut < max / 3) cut = head.lastIndexOf(' ') + 1;
+    if (cut <= 0) cut = max;
+    out.push(rest.slice(0, cut).trim());
+    rest = rest.slice(cut).trim();
+  }
+  if (rest) out.push(rest);
+  return out;
+}
+
+function fileNameForMime(mimeType: string): string {
+  const normalized = mimeType.toLowerCase();
+  if (normalized.includes('webm')) return 'clip.webm';
+  if (normalized.includes('ogg')) return 'clip.ogg';
+  if (normalized.includes('mp4') || normalized.includes('m4a') || normalized.includes('aac')) {
+    return 'clip.m4a';
+  }
+  if (normalized.includes('mpeg') || normalized.includes('mp3')) return 'clip.mp3';
+  return 'clip.wav';
+}
+
+export async function speechToText(
+  audio: string,
+  language: string,
+  mimeType = 'audio/wav'
+): Promise<{ transcript: string; language: string | null }> {
+  if (isDemo()) return demo.stt();
+  const dataUrlMatch = /^data:([^;]+);base64,(.+)$/s.exec(audio.trim());
+  const resolvedMime = (dataUrlMatch?.[1] || mimeType || 'audio/wav').trim();
+  const cleanBase64 = dataUrlMatch ? dataUrlMatch[2] : audio.includes(',') ? audio.split(',')[1] : audio;
+
+  const form = new FormData();
+  form.append(
+    'file',
+    new Blob([Buffer.from(cleanBase64, 'base64')], { type: resolvedMime }),
+    fileNameForMime(resolvedMime)
+  );
+  form.append('model', 'saaras:v3');
+  form.append('mode', 'transcribe');
+  form.append('language_code', language);
+  const d = await call('/speech-to-text', { method: 'POST', body: form });
+  return {
+    transcript: typeof d?.transcript === 'string' ? d.transcript : '',
+    language: d?.language_code ?? (language === 'unknown' ? null : language),
+  };
+}
+
+export async function translate(o: {
+  text: string;
+  source?: string;
+  target: Lang;
+  tone?: string;
+  gender?: string;
+}): Promise<string> {
+  const source = o.source ?? 'auto';
+  if (source === o.target) return o.text;
+  if (isDemo()) return demo.translate(o.text, o.target);
+  const parts: string[] = [];
+  for (const input of chunk(o.text, 1000)) {
+    try {
+      const d = await call(
+        '/translate',
+        post({
+          input,
+          source_language_code: source,
+          target_language_code: o.target,
+          model: 'mayura:v1',
+          mode: o.tone ?? 'modern-colloquial',
+          speaker_gender: o.gender,
+        })
+      );
+      parts.push(typeof d?.translated_text === 'string' ? d.translated_text : '');
+    } catch (e) {
+      // With auto-detect the text may already be in the target language. Keep it as it is.
+      if (
+        source === 'auto' &&
+        e instanceof ApiError &&
+        e.status === 400 &&
+        /same|different/i.test(e.message)
+      ) {
+        parts.push(input);
+      } else {
+        throw e;
+      }
+    }
+  }
+  return parts.join(' ').trim();
+}
+
+export async function transliterate(
+  text: string,
+  source: Lang,
+  target: Lang
+): Promise<string> {
+  if (source === target) return text;
+  if (isDemo()) return `[demo romanised] ${text}`;
+  const parts: string[] = [];
+  for (const input of chunk(text, 1000)) {
+    const d = await call(
+      '/transliterate',
+      post({ input, source_language_code: source, target_language_code: target })
+    );
+    parts.push(typeof d?.transliterated_text === 'string' ? d.transliterated_text : '');
+  }
+  return parts.join(' ').trim();
+}
+
+export async function textToSpeech(
+  text: string,
+  language: Lang,
+  speaker: string,
+  pace: number
+): Promise<{ audio: string; mime: string }> {
+  if (isDemo()) return demo.tts();
+  const cleanText = sanitizeSpokenText(text);
+  if (!cleanText) {
+    throw new ApiError(400, 'No speakable text provided.');
+  }
+  const model = speaker.includes('_') ? 'bulbul:v4-flash' : 'bulbul:v3';
+  const safePace = clampPace(pace);
+  const buffers: Buffer[] = [];
+  for (const part of chunk(cleanText, 2500)) {
+    const d = await call(
+      '/text-to-speech',
+      post({
+        text: part,
+        language_code: language,
+        model,
+        speaker,
+        pace: safePace,
+        output_audio_codec: 'mp3',
+      })
+    );
+    const clip = d?.audios?.[0];
+    if (typeof clip !== 'string' || !clip) {
+      throw new ApiError(502, 'Sarvam returned empty audio.');
+    }
+    buffers.push(Buffer.from(clip, 'base64'));
+  }
+  return { audio: Buffer.concat(buffers).toString('base64'), mime: 'audio/mpeg' };
+}
+
+export async function chat(
+  messages: { role: string; content: string }[],
+  task: string
+): Promise<string> {
+  if (isDemo()) return demo.chat(task);
+  const d = await call(
+    '/v1/chat/completions',
+    post({
+      model: 'sarvam-105b',
+      messages,
+      reasoning_effort: null,
+      temperature: 0.6,
+      max_tokens: 1200,
+    })
+  );
+  return String(d?.choices?.[0]?.message?.content ?? '').trim();
+}
+
+export async function startScan(file: string, type: string, language: Lang): Promise<string> {
+  if (isDemo()) return 'demo';
+  const cleanBase64 = file.includes(',') ? file.split(',')[1] : file;
+  const form = new FormData();
+  const ext =
+    type === 'application/pdf' ? 'page.pdf' : type === 'image/png' ? 'page.png' : 'page.jpg';
+  form.append('file', new Blob([Buffer.from(cleanBase64, 'base64')], { type }), ext);
+  form.append('language', language);
+  form.append('content_type', 'mixed');
+  form.append('output_format', 'md');
+  const d = await call('/doc-ai/v1/job/digitise', { method: 'POST', body: form });
+  if (!d?.job_id) throw new ApiError(502, 'Sarvam did not start document scan.');
+  return String(d.job_id);
+}
+
+export function blocksToText(r: any): string {
+  return (r?.documents ?? [])
+    .flatMap((doc: any) =>
+      (doc?.pages ?? []).map((page: any) =>
+        [...(page?.blocks ?? [])]
+          .sort((a: any, b: any) => (a?.reading_order ?? 0) - (b?.reading_order ?? 0))
+          .map((b: any) =>
+            String(b?.text ?? '')
+              .replace(/<[^>]+>/g, ' ')
+              .replace(/[ \t]+/g, ' ')
+              .replace(/[ \t]+([.,!?;:।॥])/g, '$1')
+              .trim()
+          )
+          .filter(Boolean)
+          .join('\n')
+      )
+    )
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+export async function scanStatus(jobId: string): Promise<{ done: boolean; text?: string }> {
+  if (isDemo()) return demo.scan();
+  const s = await call(`/doc-ai/v1/job/${encodeURIComponent(jobId)}/status`);
+  const status = String(s?.status ?? '').toLowerCase();
+  if (status === 'completed' || status === 'partially_completed') {
+    const res = await call(`/doc-ai/v1/job/${encodeURIComponent(jobId)}/results`);
+    return { done: true, text: blocksToText(res) };
+  }
+  if (status === 'failed' || status === 'rejected') {
+    throw new ApiError(422, 'Sarvam could not read this document. Try a clearer photo.');
+  }
+  return { done: false };
+}

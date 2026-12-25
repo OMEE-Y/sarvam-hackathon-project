@@ -32,14 +32,13 @@ const validBirthday = (d: string) => {
 
 const validPhone = (p: string) => {
   if (!p) return true;
-  if (!/^\+?[\d\s-]{10,17}$/.test(p)) return false;
-  const digits = p.replace(/\D/g, '');
-  return digits.length >= 10 && digits.length <= 15;
+  return /^\d{10}$/.test(p);
 };
 
 export const sttSchema = z.object({
   audio: base64(1_300_000),
   language: z.union([lang, z.literal('unknown')]).default('unknown'),
+  mimeType: z.string().trim().max(80).optional(),
 });
 
 export const translateSchema = z.object({
@@ -95,6 +94,7 @@ export const letterSchema = z.object({
 
 export const replySchema = z.object({
   audio: base64(1_300_000),
+  mimeType: z.string().trim().max(80).optional(),
 });
 
 export const memberSchema = z.object({
@@ -105,7 +105,7 @@ export const memberSchema = z.object({
   phone: z
     .string()
     .trim()
-    .refine(validPhone, 'Enter a valid phone number, 10 digits or with country code'),
+    .refine(validPhone, 'Enter a valid 10-digit phone number'),
   every: z.coerce
     .number()
     .int('Whole days only')

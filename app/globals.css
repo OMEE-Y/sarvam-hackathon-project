@@ -1,0 +1,259 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-neela: var(--neela);
+  --color-sindoor: var(--sindoor);
+  --color-genda: var(--genda);
+  --color-mor: var(--mor);
+  --color-line: var(--line);
+  --font-sans: "Mukta", system-ui, sans-serif;
+  --font-display: "Rozha One", "Mukta", serif;
+  --font-hand: "Kalam", "Mukta", cursive;
+}
+
+:root {
+  --paper: #fbf4e4;
+  --card: #fffdf6;
+  --ink: #2a2118;
+  --muted: #665848;
+  --neela: #1f4e8c;
+  --sindoor: #b83a22;
+  --genda: #f2a007;
+  --mor: #0b6b5e;
+  --line: #e4d5b4;
+  color-scheme: light;
+}
+
+:root.dark {
+  --paper: #15111d;
+  --card: #221c2e;
+  --ink: #f5ecdb;
+  --muted: #bfb29f;
+  --neela: #9cc4f8;
+  --sindoor: #ff8f75;
+  --genda: #ffbe3d;
+  --mor: #63d6c3;
+  --line: #40365a;
+  color-scheme: dark;
+}
+
+html {
+  font-size: 16px;
+  scroll-behavior: smooth;
+}
+
+html.big {
+  font-size: 20px;
+}
+
+body {
+  background: var(--paper) url(/art/buti.svg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  line-height: 1.55;
+  overflow-x: hidden;
+}
+
+:focus-visible {
+  outline: 3px solid var(--genda);
+  outline-offset: 2px;
+}
+
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 2.75rem;
+    padding: 0.45rem 1rem;
+    border-radius: 999px;
+    border: 1.5px solid var(--line);
+    background: var(--card);
+    color: var(--ink);
+    cursor: pointer;
+    text-align: center;
+  }
+
+  .btn:hover {
+    border-color: var(--genda);
+  }
+
+  .btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+
+  .btn-primary {
+    background: linear-gradient(135deg, #c7401a, #a81b4b);
+    border: 2px solid #ffd37a;
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .btn-mor {
+    border-color: var(--mor);
+    color: var(--mor);
+  }
+
+  .btn-icon {
+    width: 2.75rem;
+    padding: 0;
+  }
+
+  .input {
+    display: block;
+    width: 100%;
+    margin-top: 0.25rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: 0.75rem;
+    border: 1.5px solid var(--line);
+    background: var(--paper);
+    color: var(--ink);
+    font-weight: 400;
+    font-size: 1rem;
+  }
+
+  textarea.input {
+    min-height: 6.5rem;
+    resize: vertical;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 1.25rem;
+    padding: 1.15rem;
+    margin-block: 1rem;
+    box-shadow: 0 6px 24px rgb(70 40 10 / 0.08);
+    min-width: 0;
+  }
+
+  .airmail {
+    border: 8px solid transparent;
+    border-radius: 0;
+    border-image: repeating-linear-gradient(
+        45deg,
+        var(--sindoor) 0 12px,
+        var(--card) 12px 20px,
+        var(--neela) 20px 32px,
+        var(--card) 32px 40px
+      )
+      8;
+  }
+
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    margin-top: 0.75rem;
+  }
+
+  .hand {
+    font-family: var(--font-hand);
+    font-size: 1.15rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .mic {
+    width: 100%;
+    min-height: 3.75rem;
+    margin-top: 0.75rem;
+    border-radius: 999px;
+    border: 2px solid var(--sindoor);
+    color: var(--sindoor);
+    font-size: 1.1rem;
+    font-weight: 600;
+    cursor: pointer;
+    background: repeating-radial-gradient(
+        circle,
+        transparent 0 14px,
+        rgb(242 160 7 / 0.12) 14px 16px
+      ),
+      var(--card);
+  }
+
+  .mic-on {
+    background: #b3261e;
+    color: #fff;
+    animation: pulse 1.2s infinite;
+  }
+
+  .mic:disabled {
+    opacity: 0.6;
+  }
+
+  .divider {
+    height: 24px;
+    background: url(/art/divider.svg) center no-repeat;
+  }
+
+  .toran {
+    height: 62px;
+    background: url(/art/toran.svg) repeat-x;
+    pointer-events: none;
+  }
+
+  .warli {
+    height: 74px;
+    background: #8a3b1d url(/art/warli.svg) repeat-x center;
+    border: 3px double #ffd37a;
+    border-radius: 1rem;
+  }
+
+  .jharokha {
+    position: relative;
+    overflow: hidden;
+    color: #fff7e6;
+    border: 4px double #ffd37a;
+    border-radius: 50% 50% 1.5rem 1.5rem / 7rem 7rem 1.5rem 1.5rem;
+    background: radial-gradient(circle at 50% 0, #8e1f4f, #3b1c6e 55%, #17245c);
+  }
+
+  .mandala {
+    position: absolute;
+    width: 520px;
+    height: 520px;
+    left: 50%;
+    top: -190px;
+    margin-left: -260px;
+    background: url(/art/mandala.svg) center/contain no-repeat;
+    opacity: 0.25;
+    animation: spin 140s linear infinite;
+  }
+
+  .spinner {
+    width: 1em;
+    height: 1em;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pulse {
+  50% {
+    box-shadow: 0 0 0 10px rgb(184 58 34 / 0.2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
