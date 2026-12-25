@@ -16,8 +16,8 @@ Sarvam Year-End Hackathon · Track: **Call Family More** (Resolution 06)
 
 Next.js · TypeScript · Tailwind CSS · Mongodb
 
-</div>
-<video controls src="chitthi-film-1080p-1.mp4" title="Title"></video>
+<video controls src="public/chitthi-film-1080p.mp4" title="Title"></video>
+
 
 ---
 
