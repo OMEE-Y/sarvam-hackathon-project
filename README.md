@@ -4,7 +4,7 @@
 
 ### अपनी भाषा में बोलिए, उनकी भाषा में पहुँचे
 
-* *Speak yours, they hear theirs.** Voice letters and two-way conversations across Indian languages.
+**Speak yours, they hear theirs.** Voice letters and two-way conversations across Indian languages.
 
 Built with
 
@@ -15,12 +15,13 @@ Built with
 
 Sarvam Year-End Hackathon · Track: **Call Family More** (Resolution 06)
 
-Next.js · TypeScript · Tailwind CSS · Mongodb
+Next.js · TypeScript · Tailwind CSS · MongoDB
 
-<video controls src="chitthi-film-720p.mp4" title="Title"></video>
+[Live App](https://chitthi-voice.vercel.app) · [Demo Post on X](https://x.com/omee_y/status/2136384613778084308)
 
+</div>
 
-- --
+---
 
 ## The problem
 
@@ -62,16 +63,14 @@ So calls get short, and their stories never get written down.
 | **यादें** Memories | Record stories up to 5 minutes, titled, searchable, translated | Saaras v3, Sarvam 105B, Mayura |
 | **परिवार** Family | Reminders, birthdays, streak, profile, backup | None, runs in the browser |
 
-Also: landing page, light and dark themes, mobile-first layout.
+Also: landing page (`chitthi-film-720p.mp4` demo section), light and dark themes, mobile-first layout.
 
-* *Languages:** Hindi, Marathi, Tamil, Telugu, Kannada, Malayalam, Bengali, Gujarati, Punjabi, Odia and English.
-
-* *Voices:** Bulbul v3 speakers in every language, plus a few Bulbul v4 Flash personas for Hindi and English.
+- **Languages:** Hindi, Marathi, Tamil, Telugu, Kannada, Malayalam, Bengali, Gujarati, Punjabi, Odia and English.
+- **Voices:** Bulbul v3 speakers in every language, plus a few Bulbul v4 Flash personas for Hindi and English.
 
 ## How it works
 
 ```mermaid
-
 flowchart LR
   A["You speak / type"] --> B["Saaras v3<br/>speech to text"]
   B --> C1["Sarvam 105B<br/>compose / polish"]
@@ -85,9 +84,7 @@ flowchart LR
   P["Photo / PDF notice"] --> Q["Document AI<br/>extract text"]
   Q --> R["Sarvam 105B<br/>plain explanation"]
   R --> S["Mayura + Bulbul<br/>read aloud"]
-
 ```
-
 
 ## Run it
 
