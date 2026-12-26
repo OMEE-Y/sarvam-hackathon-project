@@ -22,25 +22,59 @@ const storyDataSchema = z.object({
 const repliesDataSchema = z.array(
   z
     .string()
-    .transform(s => s.replace(/^\s*[-•*]\s*/, '').trim())
+    .transform(s =>
+      s
+        .replace(/^\s*(?:\d+[.)]\s*|[-•*]\s*)/, '')
+        .replace(/^["'“”]+|["'“”]+$/g, '')
+        .trim()
+    )
     .pipe(z.string().min(1))
 );
+
+function fallbackReplies(rawText: string): string[] | null {
+  const lines = rawText
+    .split(/\r?\n/)
+    .map(line =>
+      line
+        .replace(/^\s*(?:\d+[.)]\s*|[-•*]\s*)/, '')
+        .replace(/^["'“”]+|["'“”]+$/g, '')
+        .trim()
+    )
+    .filter(Boolean)
+    .slice(0, 3);
+  return lines.length > 0 ? lines : null;
+}
 
 function validateTaskData(task: z.output<typeof aiSchema>['task'], rawText: string) {
   if (!['starters', 'story', 'replies'].includes(task)) return null;
   const parsed = parseJson(rawText);
-  if (parsed === null) return null;
 
   if (task === 'starters') {
+    if (parsed === null) return null;
     const res = startersDataSchema.safeParse(parsed);
     return res.success ? res.data : null;
   }
+
   if (task === 'story') {
-    const res = storyDataSchema.safeParse(parsed);
-    return res.success ? res.data : null;
+    if (parsed !== null) {
+      const res = storyDataSchema.safeParse(parsed);
+      if (res.success) return res.data;
+    }
+    const clean = rawText.trim();
+    if (!clean) return null;
+    const firstLine = clean.split(/\r?\n/)[0]?.slice(0, 60).trim() || 'Family memory';
+    return {
+      title: firstLine,
+      summary: clean.slice(0, 280),
+      tags: ['family', 'memory'],
+    };
   }
-  const res = repliesDataSchema.safeParse(parsed);
-  return res.success ? res.data : null;
+
+  if (parsed !== null) {
+    const res = repliesDataSchema.safeParse(parsed);
+    if (res.success && res.data.length > 0) return res.data.slice(0, 3);
+  }
+  return fallbackReplies(rawText);
 }
 
 export async function POST(req: Request) {

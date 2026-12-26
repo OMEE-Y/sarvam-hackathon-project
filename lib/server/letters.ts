@@ -9,6 +9,7 @@ export type Reply = {
   id: string;
   at: number;
   audio: string;
+  mime?: string;
   transcript: string;
   translated: string;
   language: string | null;
@@ -117,7 +118,14 @@ export async function getLetter(id: string): Promise<Letter> {
   let letter: Letter | null = null;
 
   if (ready()) {
-    letter = await (await collection()).findOne({ _id: safeId });
+    const doc = await (await collection()).findOne({ _id: safeId });
+    letter = doc
+      ? {
+          ...doc,
+          expiresAt: new Date(doc.expiresAt),
+          replies: Array.isArray(doc.replies) ? doc.replies : [],
+        }
+      : null;
   } else {
     try {
       const raw = JSON.parse(await readFile(file(safeId), 'utf8'));
@@ -140,7 +148,7 @@ export async function getLetter(id: string): Promise<Letter> {
   return letter;
 }
 
-export async function addReply(id: string, reply: Reply) {
+export async function addReply(id: string, reply: Reply): Promise<number> {
   const safeId = assertValidId(id);
   const full = new ApiError(409, `This letter already has ${MAX_REPLIES} replies.`);
   const expiredOrMissing = new ApiError(
@@ -151,16 +159,19 @@ export async function addReply(id: string, reply: Reply) {
   if (ready()) {
     const col = await collection();
     const now = new Date();
-    const r = await col.updateOne(
+    const updated = await col.findOneAndUpdate(
       {
         _id: safeId,
         expiresAt: { $gt: now },
         [`replies.${MAX_REPLIES - 1}`]: { $exists: false },
       },
-      { $push: { replies: reply } }
+      { $push: { replies: reply } },
+      { returnDocument: 'after', projection: { replies: 1 } }
     );
 
-    if (r.modifiedCount > 0) return;
+    if (updated) {
+      return Array.isArray(updated.replies) ? updated.replies.length : 1;
+    }
 
     const existing = await col.findOne(
       { _id: safeId },
@@ -175,11 +186,12 @@ export async function addReply(id: string, reply: Reply) {
     throw expiredOrMissing;
   }
 
-  await locked(async () => {
+  return locked(async () => {
     const letter = await getLetter(safeId);
     if (letter.replies.length >= MAX_REPLIES) throw full;
     letter.replies.push(reply);
     await writeFile(file(safeId), JSON.stringify(letter), 'utf8');
+    return letter.replies.length;
   });
 }
 

@@ -5,33 +5,61 @@ import * as demo from './demo';
 import type { Lang } from '../languages';
 
 const BASE = 'https://api.sarvam.ai';
+const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
+const MAX_ATTEMPTS = 2;
+
 const FRIENDLY: Record<number, string> = {
   402: 'Sarvam credits are over. Add credits on the Indus dashboard.',
   403: 'Sarvam rejected the API key. Check SARVAM_API_KEY.',
   429: 'Sarvam is busy. Wait a few seconds and try again.',
 };
 
-async function call(path: string, init: RequestInit = {}): Promise<any> {
-  let res: Response;
-  try {
-    res = await fetch(BASE + path, {
-      ...init,
-      cache: 'no-store',
-      signal: AbortSignal.timeout(55_000),
-      headers: {
-        'api-subscription-key': apiKey(),
-        ...(init.headers as Record<string, string> | undefined),
-      },
-    });
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'TimeoutError') {
-      throw new ApiError(504, 'Sarvam took too long to respond. Try again.');
-    }
-    throw new ApiError(502, 'Could not reach Sarvam. Check your network and try again.');
-  }
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-  const data: any = await res.json().catch(() => ({}));
-  if (!res.ok) {
+async function call(
+  path: string,
+  init: RequestInit | (() => RequestInit) = {}
+): Promise<any> {
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    const resolvedInit = typeof init === 'function' ? init() : init;
+    let res: Response;
+
+    try {
+      res = await fetch(BASE + path, {
+        ...resolvedInit,
+        cache: 'no-store',
+        signal: AbortSignal.timeout(55_000),
+        headers: {
+          'api-subscription-key': apiKey(),
+          ...(resolvedInit.headers as Record<string, string> | undefined),
+        },
+      });
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'TimeoutError') {
+        lastError = new ApiError(504, 'Sarvam took too long to respond. Try again.');
+      } else {
+        lastError = new ApiError(
+          502,
+          'Could not reach Sarvam. Check your network and try again.'
+        );
+      }
+      if (attempt < MAX_ATTEMPTS) {
+        await sleep(700 * attempt);
+        continue;
+      }
+      throw lastError;
+    }
+
+    const data: any = await res.json().catch(() => ({}));
+    if (res.ok) return data;
+
+    if (RETRYABLE_STATUSES.has(res.status) && attempt < MAX_ATTEMPTS) {
+      await sleep(800 * attempt);
+      continue;
+    }
+
     const detail =
       data?.error?.message ?? data?.detail ?? data?.message ?? `Sarvam error ${res.status}`;
     // 401/403 would look like the visitor's fault, so report them as a server problem.
@@ -40,7 +68,10 @@ async function call(path: string, init: RequestInit = {}): Promise<any> {
       FRIENDLY[res.status] ?? String(detail)
     );
   }
-  return data;
+
+  throw lastError instanceof Error
+    ? lastError
+    : new ApiError(502, 'Could not reach Sarvam. Try again.');
 }
 
 const post = (b: unknown): RequestInit => ({
@@ -49,9 +80,15 @@ const post = (b: unknown): RequestInit => ({
   body: JSON.stringify(b),
 });
 
-function sanitizeSpokenText(input: string): string {
+/**
+ * Strips Markdown, raw URLs, and formatting symbols so TTS reads natural words
+ * instead of spelling out symbols or links.
+ */
+export function sanitizeSpokenText(input: string): string {
   return input
     .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, ' ')
     .replace(/`([^`]*)`/g, '$1')
     .replace(/^\s{0,3}#{1,6}\s+/gm, '')
     .replace(/^\s*>\s?/gm, '')
@@ -87,8 +124,13 @@ export function chunk(text: string, max: number): string[] {
   return out;
 }
 
+function normalizeMime(mimeType: string): string {
+  const base = mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
+  return base || 'audio/wav';
+}
+
 function fileNameForMime(mimeType: string): string {
-  const normalized = mimeType.toLowerCase();
+  const normalized = normalizeMime(mimeType);
   if (normalized.includes('webm')) return 'clip.webm';
   if (normalized.includes('ogg')) return 'clip.ogg';
   if (normalized.includes('mp4') || normalized.includes('m4a') || normalized.includes('aac')) {
@@ -105,23 +147,25 @@ export async function speechToText(
 ): Promise<{ transcript: string; language: string | null }> {
   if (isDemo()) return demo.stt();
   const dataUrlMatch = /^data:([^;]+);base64,(.+)$/s.exec(audio.trim());
-  const resolvedMime = (dataUrlMatch?.[1] || mimeType || 'audio/wav').trim();
+  const resolvedMime = normalizeMime(dataUrlMatch?.[1] || mimeType || 'audio/wav');
   const cleanBase64 = dataUrlMatch
     ? dataUrlMatch[2]
     : audio.includes(',')
       ? audio.split(',')[1]
       : audio;
 
-  const form = new FormData();
-  form.append(
-    'file',
-    new Blob([Buffer.from(cleanBase64, 'base64')], { type: resolvedMime }),
-    fileNameForMime(resolvedMime)
-  );
-  form.append('model', 'saaras:v3');
-  form.append('mode', 'transcribe');
-  form.append('language_code', language);
-  const d = await call('/speech-to-text', { method: 'POST', body: form });
+  const buffer = Buffer.from(cleanBase64, 'base64');
+  const fileName = fileNameForMime(resolvedMime);
+
+  const d = await call('/speech-to-text', () => {
+    const form = new FormData();
+    form.append('file', new Blob([buffer], { type: resolvedMime }), fileName);
+    form.append('model', 'saaras:v3');
+    form.append('mode', 'transcribe');
+    form.append('language_code', language);
+    return { method: 'POST', body: form };
+  });
+
   return {
     transcript: typeof d?.transcript === 'string' ? d.transcript : '',
     language: d?.language_code ?? (language === 'unknown' ? null : language),
@@ -140,11 +184,11 @@ export async function translate(o: {
   const source = o.source ?? 'auto';
   if (source === o.target) return trimmed;
   if (isDemo()) return demo.translate(trimmed, o.target);
+
   const parts: string[] = [];
   for (const input of chunk(trimmed, 1000)) {
     try {
-      const d = await call(
-        '/translate',
+      const d = await call('/translate', () =>
         post({
           input,
           source_language_code: source,
@@ -181,10 +225,10 @@ export async function transliterate(
   if (!trimmed) return '';
   if (source === target) return trimmed;
   if (isDemo()) return `[demo romanised] ${trimmed}`;
+
   const parts: string[] = [];
   for (const input of chunk(trimmed, 1000)) {
-    const d = await call(
-      '/transliterate',
+    const d = await call('/transliterate', () =>
       post({ input, source_language_code: source, target_language_code: target })
     );
     parts.push(typeof d?.transliterated_text === 'string' ? d.transliterated_text : '');
@@ -203,12 +247,13 @@ export async function textToSpeech(
   if (!cleanText) {
     throw new ApiError(400, 'No speakable text provided.');
   }
+
   const model = speaker.includes('_') ? 'bulbul:v4-flash' : 'bulbul:v3';
   const safePace = clampPace(pace);
   const buffers: Buffer[] = [];
+
   for (const part of chunk(cleanText, 2500)) {
-    const d = await call(
-      '/text-to-speech',
+    const d = await call('/text-to-speech', () =>
       post({
         text: part,
         language_code: language,
@@ -224,6 +269,7 @@ export async function textToSpeech(
     }
     buffers.push(Buffer.from(clip, 'base64'));
   }
+
   return { audio: Buffer.concat(buffers).toString('base64'), mime: 'audio/mpeg' };
 }
 
@@ -232,8 +278,7 @@ export async function chat(
   task: string
 ): Promise<string> {
   if (isDemo()) return demo.chat(task);
-  const d = await call(
-    '/v1/chat/completions',
+  const d = await call('/v1/chat/completions', () =>
     post({
       model: 'sarvam-105b',
       messages,
@@ -248,37 +293,56 @@ export async function chat(
 export async function startScan(file: string, type: string, language: Lang): Promise<string> {
   if (isDemo()) return 'demo';
   const cleanBase64 = file.includes(',') ? file.split(',')[1] : file;
-  const form = new FormData();
+  const buffer = Buffer.from(cleanBase64, 'base64');
   const ext =
     type === 'application/pdf' ? 'page.pdf' : type === 'image/png' ? 'page.png' : 'page.jpg';
-  form.append('file', new Blob([Buffer.from(cleanBase64, 'base64')], { type }), ext);
-  form.append('language', language);
-  form.append('content_type', 'mixed');
-  form.append('output_format', 'md');
-  const d = await call('/doc-ai/v1/job/digitise', { method: 'POST', body: form });
+
+  const d = await call('/doc-ai/v1/job/digitise', () => {
+    const form = new FormData();
+    form.append('file', new Blob([buffer], { type }), ext);
+    form.append('language', language);
+    form.append('content_type', 'mixed');
+    form.append('output_format', 'md');
+    return { method: 'POST', body: form };
+  });
+
   if (!d?.job_id) throw new ApiError(502, 'Sarvam did not start document scan.');
   return String(d.job_id);
 }
 
+function cleanExtractedText(raw: string): string {
+  return raw
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/[ \t]+([.,!?;:।॥])/g, '$1')
+    .trim();
+}
+
 export function blocksToText(r: any): string {
-  return (r?.documents ?? [])
+  const fromDocs = (r?.documents ?? [])
     .flatMap((doc: any) =>
-      (doc?.pages ?? []).map((page: any) =>
-        [...(page?.blocks ?? [])]
+      (doc?.pages ?? []).map((page: any) => {
+        const blocks = Array.isArray(page?.blocks) ? page.blocks : [];
+        const fromBlocks = [...blocks]
           .sort((a: any, b: any) => (a?.reading_order ?? 0) - (b?.reading_order ?? 0))
           .map((b: any) =>
-            String(b?.text ?? '')
-              .replace(/<[^>]+>/g, ' ')
-              .replace(/[ \t]+/g, ' ')
-              .replace(/[ \t]+([.,!?;:।॥])/g, '$1')
-              .trim()
+            cleanExtractedText(String(b?.text ?? b?.content ?? b?.markdown ?? ''))
           )
           .filter(Boolean)
-          .join('\n')
-      )
+          .join('\n');
+
+        if (fromBlocks) return fromBlocks;
+        return cleanExtractedText(
+          String(page?.text ?? page?.markdown ?? page?.content ?? '')
+        );
+      })
     )
     .filter(Boolean)
     .join('\n\n');
+
+  if (fromDocs) return fromDocs;
+
+  return cleanExtractedText(String(r?.text ?? r?.markdown ?? r?.content ?? ''));
 }
 
 export async function scanStatus(jobId: string): Promise<{ done: boolean; text?: string }> {

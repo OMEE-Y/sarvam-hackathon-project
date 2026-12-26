@@ -82,14 +82,20 @@ export function check<S extends z.ZodType>(schema: S, value: unknown): z.output<
 }
 
 export async function respond(fn: () => Promise<unknown>): Promise<Response> {
-  const headers = { 'cache-control': 'no-store' };
+  const headers: Record<string, string> = { 'cache-control': 'no-store' };
   try {
     return Response.json(await fn(), { headers });
   } catch (e) {
     if (e instanceof ApiError) {
+      if (e.status === 429) {
+        headers['retry-after'] = String(Math.ceil(WINDOW_MS / 1000));
+      }
       return Response.json({ error: e.message }, { status: e.status, headers });
     }
-    console.error(e);
-    return Response.json({ error: 'Something broke on the server. Try again.' }, { status: 500, headers });
+    console.error('[chitthi-api]', e);
+    return Response.json(
+      { error: 'Something broke on the server. Try again.' },
+      { status: 500, headers }
+    );
   }
 }

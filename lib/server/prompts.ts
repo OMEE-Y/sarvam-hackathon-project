@@ -50,12 +50,57 @@ export function buildMessages(p: z.output<typeof aiSchema>) {
   ];
 }
 
+/** Extracts the first valid JSON object or array, even if wrapped in code fences or prose. */
 export function parseJson(s: string): unknown {
-  const m = s.match(/[\[{][\s\S]*[\]}]/);
-  if (!m) return null;
+  const cleaned = s
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
   try {
-    return JSON.parse(m[0]);
+    return JSON.parse(cleaned);
   } catch {
-    return null;
+    // Fall through to balanced bracket extraction.
   }
+
+  for (let start = 0; start < cleaned.length; start++) {
+    const open = cleaned[start];
+    if (open !== '[' && open !== '{') continue;
+    const close = open === '[' ? ']' : '}';
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+
+    for (let end = start; end < cleaned.length; end++) {
+      const ch = cleaned[end];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch === '\\') {
+          escaped = true;
+        } else if (ch === '"') {
+          inString = false;
+        }
+        continue;
+      }
+
+      if (ch === '"') {
+        inString = true;
+      } else if (ch === open) {
+        depth++;
+      } else if (ch === close) {
+        depth--;
+        if (depth === 0) {
+          try {
+            return JSON.parse(cleaned.slice(start, end + 1));
+          } catch {
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  return null;
 }

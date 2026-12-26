@@ -8,7 +8,7 @@ export const POST = (req: Request) =>
   respond(async () => {
     limit(req, 'stt', 30);
     const b = await body(req, sttSchema);
-    const result = await speechToText(b.audio, b.language);
+    const result = await speechToText(b.audio, b.language, b.mimeType || 'audio/wav');
     const transcript = (result?.transcript ?? '').trim();
 
     if (!transcript) {

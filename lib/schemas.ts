@@ -13,12 +13,37 @@ const text = (max: number) =>
     .min(1, 'This cannot be empty')
     .max(max, `Keep it under ${max} characters`);
 
+const cleanBase64 = (s: string) => {
+  const trimmed = s.trim();
+  const stripped = trimmed.includes(',') ? (trimmed.split(',')[1] ?? '') : trimmed;
+  return stripped.replace(/\s+/g, '');
+};
+
 const base64 = (maxChars: number) =>
   z
     .string()
-    .min(1, 'No file received')
-    .max(maxChars, 'That file is too large')
-    .refine(s => s.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(s), 'Corrupt file data');
+    .transform(cleanBase64)
+    .refine(s => s.length > 0, 'No file received')
+    .refine(s => s.length <= maxChars, 'That file is too large')
+    .refine(
+      s => s.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(s),
+      'Corrupt file data'
+    );
+
+const optionalBase64 = (maxChars: number) =>
+  z
+    .string()
+    .optional()
+    .transform(s => {
+      if (!s) return undefined;
+      const cleaned = cleanBase64(s);
+      return cleaned || undefined;
+    })
+    .refine(s => s === undefined || s.length <= maxChars, 'That file is too large')
+    .refine(
+      s => s === undefined || (s.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(s)),
+      'Corrupt file data'
+    );
 
 const validBirthday = (d: string) => {
   if (!d) return true;
@@ -26,8 +51,22 @@ const validBirthday = (d: string) => {
   const parsed = new Date(`${d}T00:00:00`);
   if (!Number.isFinite(parsed.getTime())) return false;
   const now = new Date();
-  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+  const endOfToday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+    23,
+    59,
+    59,
+    999
+  );
   return parsed <= endOfToday;
+};
+
+const normalizePhone = (p: string) => {
+  const trimmed = p.trim();
+  if (!trimmed) return '';
+  return trimmed.replace(/[\s\-()]/g, '').replace(/^(?:\+91|91|0)(?=\d{10}$)/, '');
 };
 
 const validPhone = (p: string) => {
@@ -74,7 +113,9 @@ export const aiSchema = z.object({
 
 export const scanSchema = z.object({
   file: base64(4_100_000),
-  type: z.enum(['application/pdf', 'image/jpeg', 'image/png'], { error: 'Use a JPG, PNG or PDF' }),
+  type: z.enum(['application/pdf', 'image/jpeg', 'image/png'], {
+    error: 'Use a JPG, PNG or PDF',
+  }),
   language: lang,
 });
 
@@ -92,10 +133,22 @@ export const letterSchema = z.object({
   festival: z.enum(FESTIVAL_IDS),
 });
 
-export const replySchema = z.object({
-  audio: base64(1_300_000),
-  mimeType: z.string().trim().max(80).optional(),
-});
+export const replySchema = z
+  .object({
+    audio: optionalBase64(1_300_000),
+    mime: z.string().trim().max(80).optional(),
+    mimeType: z.string().trim().max(80).optional(),
+    text: z
+      .string()
+      .trim()
+      .max(1500, 'Keep your reply under 1500 characters')
+      .optional()
+      .default(''),
+    from: z.string().trim().max(60).optional(),
+  })
+  .refine(d => Boolean(d.audio || d.text), {
+    message: 'Please record a voice reply or type a message.',
+  });
 
 export const memberSchema = z.object({
   name: text(60),
@@ -104,7 +157,7 @@ export const memberSchema = z.object({
   voice,
   phone: z
     .string()
-    .trim()
+    .transform(normalizePhone)
     .refine(validPhone, 'Enter a valid 10-digit phone number'),
   every: z.coerce
     .number()

@@ -1,4 +1,4 @@
-import { check, limit, respond, ApiError } from '@/lib/server/http';
+import { body, check, limit, respond, ApiError } from '@/lib/server/http';
 import { letterIdSchema, replySchema } from '@/lib/schemas';
 import { addReply, getLetter, newId, MAX_REPLIES } from '@/lib/server/letters';
 import { speechToText, translate } from '@/lib/server/sarvam';
@@ -10,35 +10,25 @@ export const POST = (req: Request, { params }: { params: Promise<{ id: string }>
   respond(async () => {
     limit(req, 'reply', 6);
     const id = check(letterIdSchema, (await params).id);
-    const raw = await req.json().catch(() => null);
-    if (!raw || typeof raw !== 'object') {
-      throw new ApiError(400, 'Invalid request body.');
-    }
+    const b = await body(req, replySchema);
 
     const letter = await getLetter(id);
     if (letter.replies.length >= MAX_REPLIES) {
       throw new ApiError(409, `This letter already has ${MAX_REPLIES} replies.`);
     }
 
-    const hasAudio = typeof raw.audio === 'string' && raw.audio.trim().length > 0;
-    const typedText = typeof raw.text === 'string' ? raw.text.trim() : '';
-
-    if (!hasAudio && !typedText) {
-      throw new ApiError(400, 'Please record a voice reply or type a message.');
-    }
+    const hasAudio = Boolean(b.audio);
+    const typedText = b.text;
 
     let audio = '';
+    let mime = '';
     let transcript = typedText;
-    let sourceLang: string = letter.language ?? 'auto';
+    let sourceLang = 'auto';
 
-    if (hasAudio) {
-      const parsed = check(replySchema, { audio: raw.audio, mime: raw.mime });
-      audio = parsed.audio;
-      const heard = await speechToText(
-        audio,
-        'unknown',
-        typeof raw.mime === 'string' && raw.mime.trim() ? raw.mime.trim() : 'audio/webm'
-      );
+    if (hasAudio && b.audio) {
+      audio = b.audio;
+      mime = (b.mime || b.mimeType || 'audio/webm').split(';')[0]?.trim() || 'audio/webm';
+      const heard = await speechToText(audio, 'unknown', mime);
       transcript = heard.transcript.trim();
       sourceLang = heard.language ?? 'auto';
       if (!transcript && !typedText) {
@@ -46,6 +36,7 @@ export const POST = (req: Request, { params }: { params: Promise<{ id: string }>
       }
       if (!transcript) {
         transcript = typedText;
+        sourceLang = 'auto';
       }
     }
 
@@ -55,14 +46,22 @@ export const POST = (req: Request, { params }: { params: Promise<{ id: string }>
       target: letter.senderLanguage as Lang,
     });
 
-    await addReply(id, {
+    const translated = translatedText || transcript;
+    const replyCount = await addReply(id, {
       id: newId(),
       at: Date.now(),
       audio,
+      mime: mime || undefined,
       transcript,
-      translated: translatedText || transcript,
+      translated,
       language: sourceLang,
     });
 
-    return { ok: true, transcript };
+    return {
+      ok: true,
+      transcript,
+      translated,
+      replyCount,
+      maxReplies: MAX_REPLIES,
+    };
   });
