@@ -2,6 +2,16 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
+import {
+  ArrowCounterClockwise,
+  Microphone,
+  PaperPlaneTilt,
+  Pause,
+  Play,
+  Stop,
+  Trash,
+} from '@phosphor-icons/react';
+import { FESTIVALS } from '@/lib/festivals';
 
 type LetterData = {
   _id?: string;
@@ -9,36 +19,42 @@ type LetterData = {
   from: string;
   to: string;
   text: string;
-  language: string;
-  senderLanguage?: string;
   festival?: string;
-  audio: string; // base64 audio string
-  mime: string;  // e.g. audio/mpeg or audio/wav
+  audio: string;
+  mime: string;
   createdAt: number;
-  expiresAt?: string;
 };
 
-export default function SharedLetterPage() {
-  const params = useParams<{ id: string }>();
-  const id = params?.id;
+const fmt = (s: number) => {
+  const n = Math.max(0, Math.floor(Number.isFinite(s) ? s : 0));
+  return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+};
 
+const toB64 = (blob: Blob) =>
+  new Promise<string>((ok, no) => {
+    const r = new FileReader();
+    r.onloadend = () => ok(String(r.result || '').split(',')[1] || '');
+    r.onerror = () => no(new Error('Could not read audio.'));
+    r.readAsDataURL(blob);
+  });
+
+export default function SharedLetterPage() {
+  const { id } = useParams<{ id: string }>();
   const [letter, setLetter] = useState<LetterData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Audio playback state
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [audioLoading, setAudioLoading] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [time, setTime] = useState(0);
+  const [dur, setDur] = useState(0);
   const [showText, setShowText] = useState(true);
 
-  // Voice reply recording + preview state
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const [recording, setRecording] = useState(false);
-  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [secs, setSecs] = useState(0);
   const [replyBlob, setReplyBlob] = useState<Blob | null>(null);
   const [replyUrl, setReplyUrl] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
@@ -46,252 +62,148 @@ export default function SharedLetterPage() {
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
 
-  // Fetch the shared letter
   useEffect(() => {
     if (!id) return;
-    let active = true;
-
-    async function load() {
-      try {
-        setLoading(true);
-        setError('');
-        const res = await fetch(`/api/letters/${encodeURIComponent(id)}`);
+    let alive = true;
+    fetch(`/api/letters/${encodeURIComponent(id)}`)
+      .then(async res => {
         if (!res.ok) {
           throw new Error(
             res.status === 404
               ? 'This letter has expired or could not be found.'
-              : 'Could not load this letter. Please try again.'
+              : 'Could not load this letter.'
           );
         }
-        const data = await res.json();
-        if (active) setLetter(data.letter ?? data);
-      } catch (err) {
-        if (active) {
-          setError(
-            err instanceof Error ? err.message : 'Something went wrong.'
-          );
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-
-    load();
+        return res.json();
+      })
+      .then(d => alive && setLetter(d.letter ?? d))
+      .catch(e =>
+        alive && setError(e instanceof Error ? e.message : 'Something went wrong.')
+      )
+      .finally(() => alive && setLoading(false));
     return () => {
-      active = false;
+      alive = false;
     };
   }, [id]);
 
-  // Recording timer
   useEffect(() => {
     if (!recording) return;
-    const timer = setInterval(() => setRecordSeconds(s => s + 1), 1000);
-    return () => clearInterval(timer);
+    const t = setInterval(() => setSecs(s => s + 1), 1000);
+    return () => clearInterval(t);
   }, [recording]);
 
-  // Clean up object URL for reply preview
   useEffect(() => {
     return () => {
       if (replyUrl) URL.revokeObjectURL(replyUrl);
+      streamRef.current?.getTracks().forEach(t => t.stop());
     };
   }, [replyUrl]);
 
-  const audioSrc = letter
-    ? `data:${letter.mime || 'audio/mpeg'};base64,${letter.audio}`
-    : '';
-
-  async function handlePlayPause() {
+  const togglePlay = async (replay = false) => {
     const el = audioRef.current;
     if (!el) return;
-
-    try {
-      if (isPlaying) {
-        el.pause();
-        setIsPlaying(false);
-        return;
-      }
-      el.playbackRate = 1;
-      setAudioLoading(true);
-      await el.play();
-      setIsPlaying(true);
-    } catch {
-      setIsPlaying(false);
-    } finally {
-      setAudioLoading(false);
+    if (!replay && playing) {
+      el.pause();
+      return setPlaying(false);
     }
-  }
-
-  async function handleReplay() {
-    const el = audioRef.current;
-    if (!el) return;
-    try {
+    if (replay) {
       el.currentTime = 0;
-      setCurrentTime(0);
-      el.playbackRate = 1;
-      setAudioLoading(true);
-      await el.play();
-      setIsPlaying(true);
-    } catch {
-      setIsPlaying(false);
-    } finally {
-      setAudioLoading(false);
+      setTime(0);
     }
-  }
+    await el
+      .play()
+      .then(() => setPlaying(true))
+      .catch(() => setPlaying(false));
+  };
 
-  function handleSeek(nextTime: number) {
-    const el = audioRef.current;
-    if (!el || !Number.isFinite(nextTime)) return;
-    el.currentTime = nextTime;
-    setCurrentTime(nextTime);
-  }
+  const clearReply = () => {
+    if (replyUrl) URL.revokeObjectURL(replyUrl);
+    setReplyUrl(null);
+    setReplyBlob(null);
+    setSecs(0);
+    setReplyError('');
+  };
 
-  async function startRecording() {
+  const startRec = async () => {
     if (sending) return;
     setReplyError('');
     setSent(false);
-
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices) {
-      setReplyError('Microphone is not supported in this browser.');
-      return;
-    }
-
     try {
-      if (audioRef.current && !audioRef.current.paused) {
-        audioRef.current.pause();
-        setIsPlaying(false);
-      }
-
+      audioRef.current?.pause();
+      setPlaying(false);
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
+      streamRef.current = stream;
+      const rec = new MediaRecorder(stream);
       chunksRef.current = [];
-
-      recorder.ondataavailable = event => {
-        if (event.data && event.data.size > 0) {
-          chunksRef.current.push(event.data);
-        }
-      };
-
-      recorder.onstop = () => {
-        const mime = recorder.mimeType || 'audio/webm';
-        const blob = new Blob(chunksRef.current, { type: mime });
+      rec.ondataavailable = e => e.data.size > 0 && chunksRef.current.push(e.data);
+      rec.onstop = () => {
+        const blob = new Blob(chunksRef.current, { type: rec.mimeType || 'audio/webm' });
         if (replyUrl) URL.revokeObjectURL(replyUrl);
         setReplyBlob(blob);
         setReplyUrl(URL.createObjectURL(blob));
         stream.getTracks().forEach(t => t.stop());
+        streamRef.current = null;
       };
-
-      mediaRecorderRef.current = recorder;
-      setRecordSeconds(0);
-      recorder.start();
+      recRef.current = rec;
+      setSecs(0);
+      rec.start();
       setRecording(true);
     } catch {
-      setReplyError(
-        'Microphone permission denied. Please allow mic access and try again.'
-      );
+      setReplyError('Please allow microphone access and try again.');
     }
-  }
+  };
 
-  function stopRecording() {
-    if (
-      mediaRecorderRef.current &&
-      mediaRecorderRef.current.state !== 'inactive'
-    ) {
-      mediaRecorderRef.current.stop();
-    }
+  const stopRec = () => {
+    if (recRef.current?.state !== 'inactive') recRef.current?.stop();
     setRecording(false);
-  }
+  };
 
-  function discardReply() {
-    if (replyUrl) URL.revokeObjectURL(replyUrl);
-    setReplyUrl(null);
-    setReplyBlob(null);
-    setRecordSeconds(0);
-    setReplyError('');
-  }
-
-  function blobToBase64(blob: Blob): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const result = String(reader.result || '');
-        const base64 = result.includes(',') ? result.split(',')[1] : result;
-        resolve(base64);
-      };
-      reader.onerror = () => reject(new Error('Failed to read audio file.'));
-      reader.readAsDataURL(blob);
-    });
-  }
-
-  async function handleSendReply() {
+  const sendReply = async () => {
     if (sending || !id || (!replyBlob && !replyText.trim())) return;
-
     try {
       setSending(true);
       setReplyError('');
-
-      const payload: {
-        audio?: string;
-        mime?: string;
-        text?: string;
-        from?: string;
-      } = {
+      const body: Record<string, string> = {
         from: letter?.to || 'Family',
         text: replyText.trim(),
       };
-
       if (replyBlob) {
-        payload.audio = await blobToBase64(replyBlob);
-        payload.mime = replyBlob.type || 'audio/webm';
+        body.audio = await toB64(replyBlob);
+        body.mime = replyBlob.type || 'audio/webm';
       }
-
       const res = await fetch(`/api/letters/${encodeURIComponent(id)}/replies`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(body),
       });
-
       if (!res.ok) {
-        const errData = await res.json().catch(() => null);
-        throw new Error(
-          errData?.error || errData?.message || 'Could not send your reply. Please try again.'
-        );
+        const d = await res.json().catch(() => null);
+        throw new Error(d?.error || 'Could not send your reply.');
       }
-
       setSent(true);
-      discardReply();
+      clearReply();
       setReplyText('');
-    } catch (err) {
-      setReplyError(
-        err instanceof Error ? err.message : 'Failed to send reply.'
-      );
+    } catch (e) {
+      setReplyError(e instanceof Error ? e.message : 'Failed to send reply.');
     } finally {
       setSending(false);
     }
-  }
-
-  function formatTime(secs: number) {
-    const safe = Math.max(0, Math.floor(Number.isFinite(secs) ? secs : 0));
-    const m = Math.floor(safe / 60);
-    const s = safe % 60;
-    return `${m}:${s.toString().padStart(2, '0')}`;
-  }
+  };
 
   if (loading) {
     return (
-      <main className="min-h-screen flex items-center justify-center p-6 bg-paper text-ink">
-        <div className="rounded-2xl border-2 border-genda/70 bg-card px-8 py-6 text-center shadow-sm">
-          <p className="font-display text-xl">चिट्ठी खुल रही है · Opening your letter…</p>
-        </div>
+      <main className="grid min-h-dvh place-items-center bg-paper p-6 font-sans text-[#2a2118]">
+        <p className="font-display text-2xl">चिट्ठी खुल रही है…</p>
       </main>
     );
   }
 
   if (error || !letter) {
     return (
-      <main className="min-h-screen flex items-center justify-center p-6 bg-paper text-ink">
-        <div className="max-w-md w-full rounded-2xl border-2 border-genda/70 border-l-[6px] border-l-sindoor bg-card p-8 text-center space-y-4 shadow-sm">
-          <h1 className="font-display text-2xl font-bold text-sindoor">Letter Unavailable</h1>
-          <p className="text-base sm:text-lg text-muted">
+      <main className="grid min-h-dvh place-items-center bg-paper p-6 font-sans text-[#2a2118]">
+        <div className="w-full max-w-sm rounded-2xl border border-[#dfd5c3] bg-[#fbf4e4] p-6 text-center shadow-sm">
+          <h1 className="font-display text-2xl text-sindoor">Letter Unavailable</h1>
+          <p className="mt-2 text-sm leading-relaxed text-[#665848]">
             {error || 'This letter is no longer available.'}
           </p>
         </div>
@@ -299,7 +211,10 @@ export default function SharedLetterPage() {
     );
   }
 
-  const sentDate = letter.createdAt
+  const matchedFestival = FESTIVALS.find(f => f.id === letter.festival);
+  const [accentA, accentB] = matchedFestival?.colors ?? ['#b83a22', '#0b6b5e'];
+
+  const date = letter.createdAt
     ? new Date(letter.createdAt).toLocaleDateString('en-IN', {
         day: 'numeric',
         month: 'short',
@@ -307,232 +222,253 @@ export default function SharedLetterPage() {
       })
     : '';
 
+  const canSendNoteOnly = !replyUrl && Boolean(replyText.trim());
+
   return (
-    <main className="min-h-screen bg-paper text-ink px-4 py-6 sm:py-10">
-      <div className="max-w-xl mx-auto space-y-5">
-        {/* Single Traditional Letter Card */}
-        <article className="relative overflow-hidden rounded-2xl border-2 border-genda/75 border-l-[6px] border-l-sindoor bg-card p-6 sm:p-8 space-y-6 shadow-sm">
-          <span
+    <main className="min-h-dvh bg-paper px-3.5 py-6 pb-[calc(2rem+env(safe-area-inset-bottom))] font-sans text-[#2a2118] sm:px-4 sm:py-8">
+      <div className="mx-auto max-w-lg space-y-5">
+        {/* Letter Card */}
+        <article
+          className="overflow-hidden rounded-2xl border border-[#dfd5c3] bg-[#fbf4e4] shadow-md"
+          style={{
+            boxShadow: `0 10px 28px color-mix(in srgb, ${accentA} 12%, transparent)`,
+          }}
+        >
+          <div
             aria-hidden="true"
-            className="float-right ml-3 grid size-16 sm:size-20 shrink-0 rotate-6 place-content-center rounded-full border-2 border-dashed border-mor bg-paper text-center text-xs sm:text-sm font-semibold text-mor"
-          >
-            चिट्ठी
-            <br />
-            डाक
-          </span>
+            className="h-2 w-full"
+            style={{
+              background: `linear-gradient(135deg, ${accentA}, ${accentB})`,
+            }}
+          />
 
-          <header className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              {letter.festival && (
-                <span className="inline-block rounded-full border border-genda bg-paper px-3.5 py-1 text-xs sm:text-sm font-semibold text-sindoor">
-                  {letter.festival}
-                </span>
-              )}
-              {sentDate && (
-                <span className="text-xs sm:text-sm text-muted">{sentDate}</span>
-              )}
-              <span className="text-xs sm:text-sm text-muted">
-                · Kept for 14 days
-              </span>
-            </div>
+          <div className="space-y-5 p-5 sm:p-7">
+            <header className="flex items-start justify-between gap-4 border-b border-[#e4d5b4] pb-4">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[#665848]">
+                  {(matchedFestival?.hi || letter.festival) && (
+                    <span
+                      className="rounded-full bg-[#fffdf6] px-2.5 py-0.5 font-semibold"
+                      style={{
+                        color: accentA,
+                        border: `1px solid ${accentA}33`,
+                      }}
+                    >
+                      {matchedFestival?.hi || letter.festival}
+                    </span>
+                  )}
+                  {date && <span>{date}</span>}
+                </div>
 
-            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight leading-snug">
-              {letter.from} sent you a letter
-            </h1>
-            <p className="text-base sm:text-lg text-muted">
-              प्रिय · For <span className="font-semibold text-ink">{letter.to}</span>
-            </p>
-          </header>
+                <h1
+                  className="font-display text-3xl leading-tight sm:text-4xl"
+                  style={{ color: accentA }}
+                >
+                  प्रिय {letter.to}
+                </h1>
 
-          {audioSrc && (
-            <audio
-              ref={audioRef}
-              src={audioSrc}
-              onLoadedMetadata={e => setDuration(e.currentTarget.duration || 0)}
-              onTimeUpdate={e => setCurrentTime(e.currentTarget.currentTime || 0)}
-              onWaiting={() => setAudioLoading(true)}
-              onCanPlay={() => setAudioLoading(false)}
-              onPlay={() => {
-                setIsPlaying(true);
-                setAudioLoading(false);
-              }}
-              onPause={() => setIsPlaying(false)}
-              onEnded={() => {
-                setIsPlaying(false);
-                setCurrentTime(duration);
-              }}
-              preload="auto"
-            />
-          )}
-
-          {/* Simple Big Listen Controls for Parents & Elders */}
-          <div className="rounded-xl border border-genda/50 bg-paper/70 p-4 space-y-3">
-            <button
-              type="button"
-              onClick={handlePlayPause}
-              disabled={audioLoading}
-              className={`w-full rounded-xl py-4 px-6 text-xl sm:text-2xl font-bold transition cursor-pointer shadow-sm disabled:opacity-70 ${
-                isPlaying
-                  ? 'bg-ink text-paper'
-                  : 'bg-sindoor hover:opacity-95 text-white'
-              }`}
-            >
-              {audioLoading
-                ? 'Loading voice…'
-                : isPlaying
-                  ? '⏸ Pause Letter'
-                  : '▶ Play Letter'}
-            </button>
-
-            <div className="space-y-1">
-              <input
-                type="range"
-                min={0}
-                max={duration > 0 ? duration : 1}
-                step={0.1}
-                value={Math.min(currentTime, duration > 0 ? duration : 1)}
-                onChange={e => handleSeek(Number(e.target.value))}
-                disabled={duration <= 0}
-                aria-label="Audio progress"
-                className="w-full accent-sindoor cursor-pointer disabled:cursor-default"
-              />
-              <div className="flex justify-between text-xs sm:text-sm text-muted">
-                <span>{formatTime(currentTime)}</span>
-                <span>{formatTime(duration)}</span>
+                <p className="text-sm text-[#665848]">
+                  From <span className="font-semibold text-[#2a2118]">{letter.from}</span>
+                </p>
               </div>
-            </div>
 
-            <button
-              type="button"
-              onClick={handleReplay}
-              disabled={audioLoading}
-              className="w-full rounded-xl py-3.5 px-4 text-lg font-semibold border-2 border-genda/70 bg-card hover:bg-paper transition cursor-pointer disabled:opacity-70"
-            >
-              ↺ Listen Again
-            </button>
-          </div>
-
-          {/* Written Letter Body */}
-          <section className="border-t border-genda/50 pt-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-lg sm:text-xl font-semibold text-sindoor">
-                लिखित चिट्ठी · Written Letter
-              </h2>
-              <button
-                type="button"
-                onClick={() => setShowText(v => !v)}
-                className="rounded-lg border border-genda/60 bg-paper px-3 py-1.5 text-sm font-medium text-ink hover:bg-card transition cursor-pointer"
+              <div
+                aria-hidden="true"
+                style={{ borderColor: `${accentA}77`, color: accentA }}
+                className="grid size-14 shrink-0 rotate-6 place-content-center rounded-full border-2 border-dashed bg-[#fffdf6] font-display text-xs"
               >
-                {showText ? 'Hide text' : 'Show text'}
-              </button>
+                चिट्ठी
+              </div>
+            </header>
+
+            {letter.audio && (
+              <audio
+                ref={audioRef}
+                src={`data:${letter.mime || 'audio/mpeg'};base64,${letter.audio}`}
+                onLoadedMetadata={e => setDur(e.currentTarget.duration || 0)}
+                onTimeUpdate={e => setTime(e.currentTarget.currentTime || 0)}
+                onPlay={() => setPlaying(true)}
+                onPause={() => setPlaying(false)}
+                onEnded={() => {
+                  setPlaying(false);
+                  setTime(dur);
+                }}
+                preload="auto"
+              />
+            )}
+
+            {/* Audio Player */}
+            <div className="space-y-2.5 rounded-xl border border-[#e4d5b4] bg-[#fffdf6] p-3.5">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => togglePlay(false)}
+                  style={{
+                    background: `linear-gradient(135deg, ${accentA}, ${accentB})`,
+                  }}
+                  className="flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white transition hover:opacity-95 sm:text-base"
+                >
+                  {playing ? (
+                    <Pause size={18} weight="fill" />
+                  ) : (
+                    <Play size={18} weight="fill" />
+                  )}
+                  {playing ? 'Pause' : 'Play Letter'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => togglePlay(true)}
+                  aria-label="Listen again"
+                  className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl border border-[#e4d5b4] bg-[#fbf4e4] text-[#2a2118] transition hover:bg-[#f5ebd6]"
+                >
+                  <ArrowCounterClockwise size={18} weight="bold" />
+                </button>
+              </div>
+
+              <div className="space-y-1">
+                <input
+                  type="range"
+                  min={0}
+                  max={dur || 1}
+                  step={0.1}
+                  value={Math.min(time, dur || 1)}
+                  onChange={e => {
+                    const v = Number(e.target.value);
+                    if (audioRef.current) audioRef.current.currentTime = v;
+                    setTime(v);
+                  }}
+                  aria-label="Audio progress"
+                  style={{ accentColor: accentA }}
+                  className="h-5 w-full cursor-pointer"
+                />
+                <div className="flex justify-between text-xs tabular-nums text-[#665848]">
+                  <span>{fmt(time)}</span>
+                  <span>{fmt(dur)}</span>
+                </div>
+              </div>
             </div>
 
-            {showText && (
-              <div className="rounded-xl border border-genda/40 bg-paper/70 p-4 sm:p-5">
-                <p className="hand text-xl sm:text-2xl leading-loose whitespace-pre-wrap">
-                  {letter.text}
-                </p>
-                <p className="mt-4 text-right font-display text-base text-muted">
-                  — {letter.from}
-                </p>
+            {/* Written Note */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#665848]">
+                  Letter Note
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowText(v => !v)}
+                  style={{ color: accentA }}
+                  className="cursor-pointer rounded px-1.5 py-1 text-xs font-semibold hover:bg-black/5"
+                >
+                  {showText ? 'Hide' : 'Show'}
+                </button>
               </div>
-            )}
-          </section>
+
+              {showText && (
+                <div className="rounded-xl bg-[#fffdf6]/70 p-4">
+                  <p className="hand whitespace-pre-wrap text-xl leading-relaxed text-[#2a2118] sm:text-2xl">
+                    {letter.text}
+                  </p>
+                  <p className="mt-4 text-right font-display text-lg text-[#665848]">
+                    — {letter.from}
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
         </article>
 
-        {/* Simple Voice Reply Card */}
-        <section className="rounded-2xl border-2 border-mor/50 bg-card p-6 sm:p-7 space-y-4 shadow-sm">
-          <div>
-            <h2 className="font-display text-xl sm:text-2xl font-bold text-mor">
-              आवाज़ में जवाब · Reply by Voice
+        {/* Reply Section */}
+        <section className="space-y-4 rounded-2xl border border-[#dfd5c3] bg-[#fbf4e4] p-5 shadow-sm sm:p-6">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="font-display text-2xl" style={{ color: accentB }}>
+              आवाज़ में जवाब · Reply
             </h2>
-            <p className="mt-1 text-sm sm:text-base text-muted">
-              Tap below and speak naturally—{letter.from} will hear your voice.
-            </p>
+            <span className="text-xs text-[#665848]">To {letter.from}</span>
           </div>
 
           {sent && (
-            <div className="rounded-xl bg-mor/10 border border-mor/40 p-4 text-ink text-base sm:text-lg font-medium">
-              Your reply has been sent to {letter.from}.
-            </div>
+            <p className="rounded-xl border border-mor/30 bg-[#fffdf6] px-3.5 py-2.5 text-sm font-semibold text-[#2a2118]">
+              Reply sent to {letter.from}.
+            </p>
           )}
 
           {replyError && (
-            <p className="rounded-xl bg-sindoor/10 border border-sindoor/40 p-3.5 text-sindoor text-base font-medium">
+            <p className="rounded-xl border border-sindoor/30 bg-[#fffdf6] px-3.5 py-2.5 text-sm text-sindoor">
               {replyError}
             </p>
           )}
 
-          {!replyUrl && (
-            <div>
-              {!recording ? (
-                <button
-                  type="button"
-                  disabled={sending}
-                  onClick={startRecording}
-                  className="w-full rounded-xl py-4 px-6 text-xl sm:text-2xl font-bold bg-mor hover:opacity-95 disabled:opacity-60 text-white transition cursor-pointer shadow-sm"
-                >
-                  🎙 Tap to Speak Reply
-                </button>
+          {!replyUrl ? (
+            <button
+              type="button"
+              disabled={sending}
+              onClick={recording ? stopRec : startRec}
+              style={
+                recording
+                  ? undefined
+                  : {
+                      background: `linear-gradient(135deg, ${accentB}, ${accentA})`,
+                    }
+              }
+              className={`flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold text-white transition disabled:opacity-60 sm:text-base ${
+                recording ? 'animate-pulse bg-sindoor' : 'hover:opacity-95'
+              }`}
+            >
+              {recording ? (
+                <Stop size={18} weight="fill" />
               ) : (
-                <button
-                  type="button"
-                  onClick={stopRecording}
-                  className="w-full rounded-xl py-4 px-6 text-xl sm:text-2xl font-bold bg-sindoor hover:opacity-95 text-white transition cursor-pointer animate-pulse"
-                >
-                  ⏹ Done Speaking ({formatTime(recordSeconds)})
-                </button>
+                <Microphone size={18} weight="fill" />
               )}
-            </div>
-          )}
-
-          {replyUrl && (
-            <div className="rounded-xl border border-genda/50 bg-paper/70 p-4 space-y-4">
-              <p className="text-base sm:text-lg font-semibold">
-                Listen to your reply before sending:
-              </p>
+              {recording ? `Stop recording (${fmt(secs)})` : 'Tap to Speak Reply'}
+            </button>
+          ) : (
+            <div className="space-y-3 rounded-xl border border-[#e4d5b4] bg-[#fffdf6] p-3.5">
               <audio controls src={replyUrl} className="w-full" />
-
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   disabled={sending}
-                  onClick={discardReply}
-                  className="rounded-xl py-3.5 px-4 text-base sm:text-lg font-semibold border-2 border-genda/70 bg-card hover:bg-paper disabled:opacity-60 transition cursor-pointer"
+                  onClick={clearReply}
+                  className="flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#e4d5b4] bg-[#fbf4e4] px-3 py-2 text-sm font-semibold text-[#2a2118] transition hover:bg-[#f5ebd6]"
                 >
-                  Record Again
+                  <Trash size={16} weight="bold" />
+                  Discard
                 </button>
                 <button
                   type="button"
                   disabled={sending}
-                  onClick={handleSendReply}
-                  className="rounded-xl py-3.5 px-4 text-base sm:text-lg font-bold bg-sindoor hover:opacity-95 disabled:opacity-60 text-white transition cursor-pointer"
+                  onClick={sendReply}
+                  style={{ backgroundColor: accentA }}
+                  className="flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-bold text-white transition hover:opacity-95 disabled:opacity-60"
                 >
-                  {sending ? 'Sending…' : 'Send Reply'}
+                  <PaperPlaneTilt size={16} weight="fill" />
+                  {sending ? 'Sending…' : 'Send'}
                 </button>
               </div>
             </div>
           )}
 
-          <div className="space-y-2 pt-2 border-t border-genda/40">
-            <label className="block text-sm font-medium text-muted">
-              Or type a short message (optional)
-            </label>
+          <div className="space-y-2.5 border-t border-[#e4d5b4] pt-3.5">
             <textarea
               rows={2}
               value={replyText}
               disabled={sending}
               onChange={e => setReplyText(e.target.value)}
-              placeholder="Write a short note…"
-              className="w-full rounded-xl border border-genda/60 bg-paper/60 px-4 py-3 text-base sm:text-lg text-ink disabled:opacity-60"
+              placeholder="Or write a short note…"
+              className="hand w-full rounded-xl border border-[#e4d5b4] bg-[#fffdf6] px-3.5 py-2.5 text-base text-[#2a2118] focus:outline-none focus:ring-2 focus:ring-black/15"
             />
-            {!replyUrl && replyText.trim() && (
+
+            {canSendNoteOnly && (
               <button
                 type="button"
                 disabled={sending}
-                onClick={handleSendReply}
-                className="w-full rounded-xl py-3.5 px-4 text-base sm:text-lg font-bold bg-sindoor hover:opacity-95 disabled:opacity-60 text-white transition cursor-pointer"
+                onClick={sendReply}
+                style={{ backgroundColor: accentA }}
+                className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-bold text-white transition hover:opacity-95 disabled:opacity-60"
               >
+                <PaperPlaneTilt size={16} weight="fill" />
                 {sending ? 'Sending…' : 'Send Note'}
               </button>
             )}

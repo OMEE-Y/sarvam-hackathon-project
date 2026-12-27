@@ -2,6 +2,17 @@
 
 import { useState } from 'react';
 import {
+  Cake,
+  ChatCircleDots,
+  Envelope,
+  PencilSimple,
+  Phone,
+  Trash,
+  UploadSimple,
+  X,
+} from '@phosphor-icons/react';
+
+import {
   Button,
   Card,
   Field,
@@ -10,6 +21,7 @@ import {
   VoiceSelect,
   toast,
 } from '@/components/ui';
+
 import { update, useDb, uid, type Db, type Member } from '@/lib/client/store';
 import { memberSchema, profileSchema } from '@/lib/schemas';
 import { dueIn, birthdayIn, streak } from '@/lib/client/dates';
@@ -166,6 +178,7 @@ function MemberForm({ member, done }: { member: Member | null; done: () => void 
         <h2 className="font-display text-xl">
           {member ? 'बदलें · Edit' : 'नया सदस्य · Add family member'}
         </h2>
+
         <div className="grid gap-x-3 sm:grid-cols-2 lg:grid-cols-3">
           <Field label="नाम · Name" error={errors.name}>
             <input
@@ -175,6 +188,7 @@ function MemberForm({ member, done }: { member: Member | null; done: () => void 
               onChange={e => setField('name', e.target.value)}
             />
           </Field>
+
           <Field label="रिश्ता · Relation">
             <input
               className="input"
@@ -184,9 +198,11 @@ function MemberForm({ member, done }: { member: Member | null; done: () => void 
               onChange={e => setField('relation', e.target.value)}
             />
           </Field>
+
           <Field label="उनकी भाषा · Their language">
             <LangSelect value={f.lang} onChange={l => setField('lang', l)} />
           </Field>
+
           <Field label="आवाज़ · Voice">
             <VoiceSelect
               lang={f.lang}
@@ -194,6 +210,7 @@ function MemberForm({ member, done }: { member: Member | null; done: () => void 
               onChange={v => setField('voice', v)}
             />
           </Field>
+
           <Field label="फ़ोन · Phone" error={errors.phone}>
             <input
               className="input"
@@ -203,6 +220,7 @@ function MemberForm({ member, done }: { member: Member | null; done: () => void 
               onChange={e => setField('phone', e.target.value)}
             />
           </Field>
+
           <Field label="हर कितने दिन · Call every (days)" error={errors.every}>
             <input
               className="input"
@@ -213,6 +231,7 @@ function MemberForm({ member, done }: { member: Member | null; done: () => void 
               onChange={e => setField('every', e.target.value)}
             />
           </Field>
+
           <Field label="जन्मदिन · Birthday" error={errors.birthday}>
             <input
               className="input"
@@ -222,6 +241,7 @@ function MemberForm({ member, done }: { member: Member | null; done: () => void 
             />
           </Field>
         </div>
+
         <Field label="याद रखने की बातें · Notes">
           <textarea
             className="input"
@@ -231,6 +251,7 @@ function MemberForm({ member, done }: { member: Member | null; done: () => void 
             onChange={e => setField('notes', e.target.value)}
           />
         </Field>
+
         <div className="row">
           <button className="btn btn-primary" type="submit">
             सहेजें · Save
@@ -242,119 +263,175 @@ function MemberForm({ member, done }: { member: Member | null; done: () => void 
   );
 }
 
-function ics(p: Member) {
-  const d = new Date(Date.now() + Math.max(0, dueIn(p)) * 864e5);
-  const day = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(
-    d.getDate()
-  ).padStart(2, '0')}`;
-  const name = p.name.replace(/[,;\\\r\n]/g, ' ');
-  return new Blob(
-    [
-      [
-        'BEGIN:VCALENDAR',
-        'VERSION:2.0',
-        'PRODID:-//Chitthi//EN',
-        'BEGIN:VEVENT',
-        `UID:${p.id}@chitthi`,
-        `DTSTAMP:${new Date().toISOString().replace(/[-:]|\.\d{3}/g, '')}`,
-        `DTSTART:${day}T190000`,
-        'DURATION:PT20M',
-        `RRULE:FREQ=DAILY;INTERVAL=${p.every}`,
-        `SUMMARY:Call ${name}`,
-        'BEGIN:VALARM',
-        'TRIGGER:PT0M',
-        'ACTION:DISPLAY',
-        `DESCRIPTION:Call ${name}`,
-        'END:VALARM',
-        'END:VEVENT',
-        'END:VCALENDAR',
-      ].join('\r\n'),
-    ],
-    { type: 'text/calendar' }
-  );
-}
-
 function Backup() {
   const db = useDb();
+  const [pendingBackup, setPendingBackup] = useState<{
+    data: Db;
+    fileName: string;
+  } | null>(null);
+
+  function applyRestore() {
+    if (!pendingBackup) return;
+    update(() => pendingBackup.data);
+    setPendingBackup(null);
+    toast('Restored');
+  }
+
   return (
-    <details className="card">
-      <summary className="cursor-pointer font-semibold">
-        बैकअप · Backup and restore
-      </summary>
-      <p className="text-muted">
-        Text data only. Audio and private inbox keys are included in neither.
-      </p>
-      <div className="row">
-        <Button
-          onClick={() =>
-            download(
-              new Blob(
-                [
-                  JSON.stringify(
-                    { ...db, letters: db.letters.map(({ token, ...l }) => l) },
-                    null,
-                    2
-                  ),
-                ],
-                { type: 'application/json' }
-              ),
-              'chitthi-backup.json'
-            )
-          }
-        >
-          Export
-        </Button>
-      </div>
-      <Field label="Import a backup (replaces current data)">
-        <input
-          className="input"
-          type="file"
-          accept="application/json"
-          onChange={async e => {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            try {
-              const d = JSON.parse(await file.text()) as Db;
-              const ok =
-                profileSchema.safeParse({ ...d.profile, name: d.profile?.name || 'x' })
-                  .success &&
-                [d.family, d.letters, d.stories, d.calls].every(Array.isArray) &&
-                d.family.every(
-                  m => typeof m?.id === 'string' && memberSchema.safeParse(m).success
-                ) &&
-                d.stories.every(
-                  s => typeof s?.text === 'string' && Array.isArray(s.tags)
-                ) &&
-                d.letters.every(l => typeof l?.text === 'string') &&
-                d.calls.every(c => typeof c?.at === 'number');
-              if (!ok) throw new Error();
-              if (confirm('Replace everything with this backup?')) {
-                update(() => d);
-                toast('Restored');
-              }
-            } catch {
-              toast('That is not a valid Chitthi backup.');
+    <>
+      <details className="card">
+        <summary className="cursor-pointer font-semibold">
+          बैकअप · Backup and restore
+        </summary>
+
+        <p className="text-muted">
+          Text data only. Audio and private inbox keys are included in neither.
+        </p>
+
+        <div className="row">
+          <Button
+            onClick={() =>
+              download(
+                new Blob(
+                  [
+                    JSON.stringify(
+                      { ...db, letters: db.letters.map(({ token, ...l }) => l) },
+                      null,
+                      2
+                    ),
+                  ],
+                  { type: 'application/json' }
+                ),
+                'chitthi-backup.json'
+              )
             }
-            e.target.value = '';
-          }}
-        />
-      </Field>
-    </details>
+          >
+            Export
+          </Button>
+        </div>
+
+        <Field label="Import a backup (replaces current data)">
+          <input
+            className="input"
+            type="file"
+            accept="application/json"
+            onChange={async e => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+
+              try {
+                const d = JSON.parse(await file.text()) as Db;
+
+                const ok =
+                  profileSchema.safeParse({
+                    ...d.profile,
+                    name: d.profile?.name || 'x',
+                  }).success &&
+                  [d.family, d.letters, d.stories, d.calls].every(Array.isArray) &&
+                  d.family.every(
+                    m => typeof m?.id === 'string' && memberSchema.safeParse(m).success
+                  ) &&
+                  d.stories.every(
+                    s => typeof s?.text === 'string' && Array.isArray(s.tags)
+                  ) &&
+                  d.letters.every(l => typeof l?.text === 'string') &&
+                  d.calls.every(c => typeof c?.at === 'number');
+
+                if (!ok) throw new Error();
+
+                setPendingBackup({ data: d, fileName: file.name });
+              } catch {
+                toast('That is not a valid Chitthi backup.');
+              }
+
+              e.target.value = '';
+            }}
+          />
+        </Field>
+      </details>
+
+      {pendingBackup && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="restore-backup-title"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
+          onClick={() => setPendingBackup(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border-2 border-line bg-card p-5 text-ink shadow-xl"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2
+                  id="restore-backup-title"
+                  className="font-display text-xl text-mor"
+                >
+                  बैकअप बहाल करें · Restore backup
+                </h2>
+                <p className="mt-1 text-sm text-muted">
+                  Replace everything with <b className="text-ink">{pendingBackup.fileName}</b>?
+                  Current family, letters, stories, and call logs will be overwritten.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setPendingBackup(null)}
+                className="btn btn-icon shrink-0"
+              >
+                <X size={18} weight="bold" />
+              </button>
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <Button onClick={() => setPendingBackup(null)}>रद्द · Cancel</Button>
+              <button
+                type="button"
+                onClick={applyRestore}
+                className="btn btn-primary"
+              >
+                <UploadSimple size={16} weight="bold" aria-hidden="true" />
+                Restore
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
 export function Family() {
   const db = useDb();
   const [editing, setEditing] = useState<Member | null>(null);
+  const [toDelete, setToDelete] = useState<Member | null>(null);
+
   const stats = [
     [streak([...db.calls, ...db.letters].map(x => x.at)), 'दिन · streak'],
     [db.calls.length, 'कॉल · calls'],
     [db.letters.length, 'चिट्ठी · letters'],
   ] as const;
 
+  function confirmDelete() {
+    if (!toDelete) return;
+    const removedName = toDelete.name;
+    update(d => ({
+      ...d,
+      family: d.family.filter(m => m.id !== toDelete.id),
+    }));
+    if (editing?.id === toDelete.id) {
+      setEditing(null);
+    }
+    setToDelete(null);
+    toast(`${removedName} हटा दिए गए · Removed`);
+  }
+
   return (
     <>
       <Title hi="मेरा परिवार" en="Who is waiting to hear from you?" />
+
       <div className="grid grid-cols-3 gap-2 text-center">
         {stats.map(([n, l]) => (
           <div
@@ -366,13 +443,16 @@ export function Family() {
           </div>
         ))}
       </div>
+
       <div className="grid gap-x-4 sm:grid-cols-2">
         {[...db.family]
           .sort((a, b) => dueIn(a) - dueIn(b))
           .map(p => {
             const due = dueIn(p);
             const bday = birthdayIn(p.birthday);
-            const tel = p.phone.replace(/[^+\d]/g, '');
+            const digits = p.phone.replace(/\D/g, '');
+            const tel = digits.length === 10 ? `+91${digits}` : digits ? `+${digits}` : '';
+
             return (
               <Card
                 key={p.id}
@@ -383,26 +463,43 @@ export function Family() {
                 <h2 className="font-display text-xl">
                   {p.name} · {p.relation || 'family'}
                 </h2>
+
                 <p className="text-sm text-muted">
                   {langNative(p.lang)} ·{' '}
                   {due <= 0
                     ? 'आज बात कीजिए · call today'
                     : `${due} दिन में · in ${due} days`}
                 </p>
+
                 {bday !== null && bday <= 30 && (
                   <p>
+                    <Cake
+                      size={16}
+                      weight="fill"
+                      className="inline-block align-[-3px] mr-1"
+                      aria-hidden="true"
+                    />
                     {bday === 0
-                      ? '🎂 आज जन्मदिन है! Birthday today!'
-                      : `🎂 जन्मदिन ${bday} दिन में · birthday in ${bday} days`}
+                      ? 'आज जन्मदिन है! Birthday today!'
+                      : `जन्मदिन ${bday} दिन में · birthday in ${bday} days`}
                   </p>
                 )}
+
                 {p.notes && <p className="break-words">{p.notes}</p>}
+
                 <div className="row">
                   {tel && (
                     <a className="btn" href={`tel:${tel}`}>
-                      📞 Call
+                      <Phone
+                        size={16}
+                        weight="fill"
+                        className="inline-block align-[-3px] mr-1"
+                        aria-hidden="true"
+                      />
+                      Call
                     </a>
                   )}
+
                   <Button
                     variant="mor"
                     onClick={() =>
@@ -417,33 +514,49 @@ export function Family() {
                   >
                     ✓ बात हो गई
                   </Button>
+
                   <a className="btn" href={`#write?to=${p.id}`}>
-                    ✉ चिट्ठी
+                    <Envelope
+                      size={16}
+                      weight="fill"
+                      className="inline-block align-[-3px] mr-1"
+                      aria-hidden="true"
+                    />
+                    चिट्ठी
                   </a>
+
                   <a className="btn" href={`#ideas?to=${p.id}`}>
-                    💬 सवाल
+                    <ChatCircleDots
+                      size={16}
+                      weight="fill"
+                      className="inline-block align-[-3px] mr-1"
+                      aria-hidden="true"
+                    />
+                    सवाल
                   </a>
-                  <Button onClick={() => download(ics(p), 'call-reminder.ics')}>
-                    ⏰ Reminder
-                  </Button>
+
                   <Button
                     onClick={() => {
                       setEditing(p);
                       document.getElementById('member-form')?.scrollIntoView();
                     }}
                   >
-                    ✎ Edit
+                    <PencilSimple
+                      size={16}
+                      weight="fill"
+                      className="inline-block align-[-3px] mr-1"
+                      aria-hidden="true"
+                    />
+                    Edit
                   </Button>
-                  <Button
-                    onClick={() => {
-                      if (confirm(`Remove ${p.name}?`)) {
-                        update(d => ({
-                          ...d,
-                          family: d.family.filter(m => m.id !== p.id),
-                        }));
-                      }
-                    }}
-                  >
+
+                  <Button onClick={() => setToDelete(p)}>
+                    <Trash
+                      size={16}
+                      weight="bold"
+                      className="inline-block align-[-3px] mr-1"
+                      aria-hidden="true"
+                    />
                     हटाएँ
                   </Button>
                 </div>
@@ -451,6 +564,58 @@ export function Family() {
             );
           })}
       </div>
+
+      {toDelete && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-member-title"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
+          onClick={() => setToDelete(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border-2 border-line bg-card p-5 text-ink shadow-xl"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2
+                  id="delete-member-title"
+                  className="font-display text-xl text-sindoor"
+                >
+                  सदस्य हटाएँ · Remove member
+                </h2>
+                <p className="mt-1 text-sm text-muted">
+                  <b className="text-ink">{toDelete.name}</b>
+                  {toDelete.relation ? ` (${toDelete.relation})` : ''} will be removed from your
+                  family list.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setToDelete(null)}
+                className="btn btn-icon shrink-0"
+              >
+                <X size={18} weight="bold" />
+              </button>
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <Button onClick={() => setToDelete(null)}>रद्द · Cancel</Button>
+              <button
+                type="button"
+                onClick={confirmDelete}
+                className="btn btn-primary"
+              >
+                <Trash size={16} weight="bold" aria-hidden="true" />
+                हटाएँ · Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div id="member-form" className="scroll-mt-20">
         <MemberForm
           key={editing?.id ?? 'new'}
@@ -458,6 +623,7 @@ export function Family() {
           done={() => setEditing(null)}
         />
       </div>
+
       <Profile key={db.profile.name + db.profile.lang} />
       <Backup />
     </>

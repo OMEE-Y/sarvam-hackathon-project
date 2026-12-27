@@ -30,6 +30,8 @@ const TABS = [
   ],
 ] as const;
 
+type TabId = (typeof TABS)[number][0];
+
 const onHash = (f: () => void) => {
   window.addEventListener('hashchange', f);
   return () => window.removeEventListener('hashchange', f);
@@ -64,71 +66,102 @@ export default function AppPage() {
   }, []);
 
   const [name, query] = (hash ?? '').slice(1).split('?');
-  const view = TABS.some(t => t[0] === name) ? name : 'family';
+  const view: TabId = (TABS.some(t => t[0] === name) ? name : 'family') as TabId;
   const to = new URLSearchParams(query).get('to') ?? undefined;
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [view]);
 
+  function renderView() {
+    if (hash === null) {
+      return (
+        <div className="py-12 text-center text-sm font-medium text-muted">
+          खुल रहा है… Loading
+        </div>
+      );
+    }
+    switch (view) {
+      case 'write':
+        return <Write key={to} to={to} />;
+      case 'inbox':
+        return <Inbox />;
+      case 'live':
+        return <Live />;
+      case 'read':
+        return <Read />;
+      case 'ideas':
+        return <Ideas key={to} to={to} />;
+      case 'memories':
+        return <Memories />;
+      default:
+        return <Family />;
+    }
+  }
+
   return (
-    <>
+    <div className="min-h-dvh">
       <div className="toran" aria-hidden="true" />
-      <header className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-2">
-        <Link href="/" className="font-display text-2xl text-sindoor">
-          चिट्ठी <span className="text-base text-neela">Chitthi</span>
+
+      <header className="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-2.5">
+        <Link
+          href="/"
+          className="flex items-baseline gap-2 font-display text-2xl text-sindoor transition-opacity hover:opacity-90 sm:text-3xl"
+        >
+          <span>चिट्ठी</span>
+          <span className="font-sans text-sm font-semibold tracking-wide text-neela sm:text-base">
+            Chitthi
+          </span>
         </Link>
         <Toggles />
       </header>
+
       <nav
         aria-label="Sections"
-        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-7 border-t-4 border-double border-genda bg-card pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:mx-auto md:max-w-3xl md:rounded-2xl md:border-2 md:border-genda"
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-7 border-t-4 border-double border-genda bg-card/95 pb-[env(safe-area-inset-bottom)] shadow-lg backdrop-blur-xs md:sticky md:top-2 md:z-30 md:mx-auto md:max-w-3xl md:rounded-2xl md:border-2 md:border-genda md:p-1 md:shadow-sm"
       >
-        {TABS.map(([id, label, path]) => (
-          <a
-            key={id}
-            href={`#${id}`}
-            aria-current={view === id ? 'page' : undefined}
-            className="flex min-w-0 flex-col items-center gap-0.5 rounded-t-2xl py-2 text-xs aria-[current=page]:bg-gradient-to-b aria-[current=page]:from-[#8e1f4f] aria-[current=page]:to-[#3b1c6e] aria-[current=page]:text-[#ffe3a3] sm:text-sm"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="size-6 fill-none stroke-current"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+        {TABS.map(([id, label, path]) => {
+          const active = view === id;
+          return (
+            <a
+              key={id}
+              href={`#${id}`}
+              aria-current={active ? 'page' : undefined}
+              className={`flex min-w-0 flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-medium transition-colors sm:text-xs md:rounded-xl md:py-1.5 ${
+                active
+                  ? 'bg-gradient-to-b from-[#8e1f4f] to-[#3b1c6e] font-semibold text-[#ffe3a3]'
+                  : 'text-ink/80 hover:bg-black/5 hover:text-ink'
+              }`}
             >
-              <path d={path} />
-            </svg>
-            {label}
-          </a>
-        ))}
+              <svg
+                viewBox="0 0 24 24"
+                className="size-5 shrink-0 fill-none stroke-current sm:size-6"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d={path} />
+              </svg>
+              <span className="w-full truncate px-0.5 text-center leading-tight">
+                {label}
+              </span>
+            </a>
+          );
+        })}
       </nav>
-      <main id="main" className="mx-auto max-w-3xl px-4 pb-28 pt-5 md:pb-10">
+
+      <main id="main" className="mx-auto max-w-3xl px-4 pb-28 pt-4 sm:pt-5 md:pb-12">
         {banner && (
-          <p role="alert" className="mb-4 rounded-xl bg-genda px-4 py-2 text-[#221700]">
+          <div
+            role="alert"
+            className="mb-4 rounded-xl border border-black/15 bg-genda px-4 py-2.5 text-xs font-medium text-[#221700] shadow-2xs sm:text-sm"
+          >
             {banner}
-          </p>
+          </div>
         )}
-        {hash === null ? (
-          <p className="text-center">खुल रहा है… Loading</p>
-        ) : view === 'write' ? (
-          <Write key={to} to={to} />
-        ) : view === 'inbox' ? (
-          <Inbox />
-        ) : view === 'live' ? (
-          <Live />
-        ) : view === 'read' ? (
-          <Read />
-        ) : view === 'ideas' ? (
-          <Ideas key={to} to={to} />
-        ) : view === 'memories' ? (
-          <Memories />
-        ) : (
-          <Family />
-        )}
+        {renderView()}
       </main>
-    </>
+    </div>
   );
 }

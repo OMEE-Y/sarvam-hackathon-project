@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Play, Translate, Trash, X } from '@phosphor-icons/react';
 import {
   Button,
   Card,
@@ -28,6 +29,24 @@ function Item({ s }: { s: Story }) {
   const db = useDb();
   const [audio, setAudio] = useState<Blob | null>(null);
   const [tr, setTr] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  async function handleDelete() {
+    if (deleting) return;
+    try {
+      setDeleting(true);
+      await delAudio(s.id);
+      update(d => ({
+        ...d,
+        stories: d.stories.filter(x => x.id !== s.id),
+      }));
+      setConfirmDelete(false);
+      toast('कहानी हटा दी गई · Story deleted');
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   return (
     <Card>
@@ -49,28 +68,77 @@ function Item({ s }: { s: Story }) {
             setAudio(a);
           }}
         >
-          ▶ उनकी आवाज़ · Their voice
+          <Play className="size-4 shrink-0" weight="fill" aria-hidden="true" />
+          उनकी आवाज़ · Their voice
         </Button>
         <Button
           onClick={async () =>
             setTr(await translate(s.text.slice(0, 8000), s.lang, db.profile.lang))
           }
         >
+          <Translate className="size-4 shrink-0" weight="bold" aria-hidden="true" />
           अनुवाद · In {langName(db.profile.lang)}
         </Button>
-        <Button
-          onClick={async () => {
-            if (!confirm('Delete this story for good?')) return;
-            await delAudio(s.id);
-            update(d => ({
-              ...d,
-              stories: d.stories.filter(x => x.id !== s.id),
-            }));
-          }}
-        >
+        <Button onClick={() => setConfirmDelete(true)}>
+          <Trash className="size-4 shrink-0" weight="bold" aria-hidden="true" />
           हटाएँ
         </Button>
       </div>
+
+      {confirmDelete && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={`delete-story-${s.id}`}
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
+          onClick={() => !deleting && setConfirmDelete(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border-2 border-line bg-card p-5 text-ink shadow-xl"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2
+                  id={`delete-story-${s.id}`}
+                  className="font-display text-xl text-sindoor"
+                >
+                  कहानी हटाएँ · Delete story
+                </h2>
+                <p className="mt-1 text-sm text-muted">
+                  Delete <b className="text-ink">{s.title}</b> for good? Its saved audio
+                  on this device will also be removed.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                disabled={deleting}
+                onClick={() => setConfirmDelete(false)}
+                className="btn btn-icon shrink-0"
+              >
+                <X size={18} weight="bold" />
+              </button>
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <Button disabled={deleting} onClick={() => setConfirmDelete(false)}>
+                रद्द · Cancel
+              </Button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleDelete}
+                className="btn btn-primary"
+              >
+                <Trash size={16} weight="bold" aria-hidden="true" />
+                {deleting ? 'हटा रहे हैं…' : 'हटाएँ · Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {audio && <Player blob={audio} />}
       {tr && <p className="hand mt-2">{tr}</p>}
     </Card>

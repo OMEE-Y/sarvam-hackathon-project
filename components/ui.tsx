@@ -8,6 +8,7 @@ import {
   type ReactNode,
   type ButtonHTMLAttributes,
 } from 'react';
+import { Microphone, SpeakerHigh, Stop } from '@phosphor-icons/react';
 import { record } from '@/lib/client/audio';
 import { speak } from '@/lib/client/api';
 import { LANGS, voicesFor, type Lang } from '@/lib/languages';
@@ -45,7 +46,7 @@ export function Toaster() {
       className="pointer-events-none fixed inset-x-4 bottom-24 z-50 flex justify-center md:bottom-6"
     >
       {msg && (
-        <span className="rounded-full bg-ink px-5 py-2.5 text-paper shadow-lg">
+        <span className="max-w-sm rounded-full bg-ink px-4 py-2.5 text-center text-sm font-medium text-paper shadow-lg">
           {msg}
         </span>
       )}
@@ -89,18 +90,19 @@ export function Button({
     }
   }
 
+  const variantClass =
+    variant === 'primary' ? 'btn-primary' : variant === 'mor' ? 'btn-mor' : '';
+
   return (
     <button
       {...rest}
       type={type}
       disabled={disabled || busy}
       aria-busy={busy}
-      className={`btn ${
-        variant === 'primary' ? 'btn-primary' : variant === 'mor' ? 'btn-mor' : ''
-      } ${className}`}
+      className={`btn ${variantClass} ${className}`}
       onClick={onClick ? handleClick : undefined}
     >
-      {busy && <span className="spinner" aria-hidden />}
+      {busy && <span className="spinner" aria-hidden="true" />}
       {children}
     </button>
   );
@@ -124,10 +126,12 @@ export function Card({
 
 export function Title({ hi, en }: { hi: string; en: string }) {
   return (
-    <header className="mb-5 text-center">
-      <h1 className="font-display text-3xl text-sindoor">{hi}</h1>
+    <header className="mb-4 px-1 text-center sm:mb-5">
+      <h1 className="font-display text-3xl leading-tight text-sindoor sm:text-4xl">
+        {hi}
+      </h1>
       <div className="divider" />
-      <p className="text-muted">{en}</p>
+      <p className="mx-auto max-w-xl text-sm text-muted sm:text-base">{en}</p>
     </header>
   );
 }
@@ -142,11 +146,11 @@ export function Field({
   children: ReactNode;
 }) {
   return (
-    <label className="mt-3 block text-sm font-semibold">
-      {label}
+    <label className="mt-3 block space-y-1 text-sm font-semibold text-ink">
+      <span>{label}</span>
       {children}
       {error && (
-        <span role="alert" className="mt-1 block font-normal text-sindoor">
+        <span role="alert" className="block text-xs font-normal text-sindoor">
           {error}
         </span>
       )}
@@ -163,7 +167,7 @@ export function LangSelect({
 }) {
   return (
     <select
-      className="input"
+      className="input w-full"
       value={value}
       onChange={e => onChange(e.target.value as Lang)}
     >
@@ -189,7 +193,7 @@ export function VoiceSelect({
 
   return (
     <select
-      className="input"
+      className="input w-full"
       value={value}
       onChange={e => onChange(e.target.value)}
     >
@@ -217,7 +221,14 @@ export function Player({
     };
   }, [url]);
 
-  return <audio controls autoPlay={autoPlay} src={url} className="mt-3 w-full" />;
+  return (
+    <audio
+      controls
+      autoPlay={autoPlay}
+      src={url}
+      className="mt-2.5 h-11 w-full rounded-xl"
+    />
+  );
 }
 
 export function Listen({
@@ -235,15 +246,17 @@ export function Listen({
   const seqRef = useRef(0);
 
   return (
-    <div>
+    <div className="w-full sm:w-auto">
       <Button
+        className="w-full justify-center sm:w-auto"
         onClick={async () => {
           const nextBlob = await speak(text, lang, voice);
           seqRef.current += 1;
           setAudioState({ blob: nextBlob, seq: seqRef.current });
         }}
       >
-        🔊 {label}
+        <SpeakerHigh className="size-4 shrink-0" weight="bold" aria-hidden="true" />
+        <span>{label}</span>
       </Button>
       {audioState && <Player key={audioState.seq} blob={audioState.blob} />}
     </div>
@@ -335,15 +348,28 @@ export function MicButton({
     <button
       type="button"
       aria-pressed={state === 'recording'}
-      className={`mic ${state === 'recording' ? 'mic-on' : ''}`}
+      className={`mic inline-flex min-h-11 w-full items-center justify-center gap-2 sm:w-auto ${
+        state === 'recording' ? 'mic-on' : ''
+      }`}
       disabled={state === 'starting' || state === 'working'}
       onClick={() => (state === 'recording' ? void finish() : void start())}
     >
-      {state === 'recording'
-        ? `■ रोकिए · Stop (${secs}s / ${maxSeconds}s)`
-        : state === 'working'
-          ? 'सुन रहे हैं… Working'
-          : `🎙 ${label}`}
+      {state === 'recording' ? (
+        <>
+          <Stop className="size-5 shrink-0" weight="fill" aria-hidden="true" />
+          <span className="tabular-nums">{`रोकिए · Stop (${secs}s / ${maxSeconds}s)`}</span>
+        </>
+      ) : state === 'working' ? (
+        <>
+          <span className="spinner" aria-hidden="true" />
+          <span>सुन रहे हैं… Working</span>
+        </>
+      ) : (
+        <>
+          <Microphone className="size-5 shrink-0" weight="fill" aria-hidden="true" />
+          <span>{label}</span>
+        </>
+      )}
     </button>
   );
 }

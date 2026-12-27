@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Microphone, User, UsersThree } from '@phosphor-icons/react';
 import { Card, Field, LangSelect, MicButton, Player, Title } from '@/components/ui';
 import { useDb, uid } from '@/lib/client/store';
 import { speak, transcribe, translate } from '@/lib/client/api';
@@ -38,6 +39,11 @@ export function Live() {
           <Field label="मैं · Me">
             <LangSelect value={a} onChange={setA} />
           </Field>
+          <div className="mt-2 flex items-center gap-1.5 text-sm text-muted">
+            <User className="size-4 shrink-0" weight="bold" aria-hidden="true" />
+            <Microphone className="size-4 shrink-0" weight="bold" aria-hidden="true" />
+            <span>बोलिए · Speak</span>
+          </div>
           <MicButton
             label="बोलिए · Speak"
             maxSeconds={28}
@@ -48,6 +54,11 @@ export function Live() {
           <Field label="वो · Them">
             <LangSelect value={b} onChange={setB} />
           </Field>
+          <div className="mt-2 flex items-center gap-1.5 text-sm text-muted">
+            <UsersThree className="size-4 shrink-0" weight="bold" aria-hidden="true" />
+            <Microphone className="size-4 shrink-0" weight="bold" aria-hidden="true" />
+            <span>बोलिए · Speak</span>
+          </div>
           <MicButton
             label="बोलिए · Speak"
             maxSeconds={28}

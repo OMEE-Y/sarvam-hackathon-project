@@ -37,17 +37,22 @@ export default function Landing() {
         aria-label="Primary"
         className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3"
       >
-        <span className="font-display text-2xl text-sindoor">चिट्ठी</span>
+        <span className="font-display text-2xl text-sindoor transition-transform duration-200 hover:scale-[1.02]">
+          चिट्ठी
+        </span>
         <div className="flex items-center gap-2">
           <Toggles />
-          <Link href="/app" className="btn btn-primary">
+          <Link
+            href="/app"
+            className="btn btn-primary transition duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98]"
+          >
             खोलिए · Open
           </Link>
         </div>
       </nav>
 
       <main id="main" className="mx-auto max-w-5xl space-y-14 px-4 pb-6">
-        <header className="jharokha px-5 pb-12 pt-14 text-center">
+        <header className="jharokha px-5 pb-12 pt-14 text-center shadow-sm">
           <div className="mandala" aria-hidden="true" />
           <div className="relative space-y-4">
             <p className="text-sm tracking-widest text-[#ffe8b8]">॥ नमस्ते ॥</p>
@@ -61,12 +66,15 @@ export default function Landing() {
               meaning to call.
             </p>
             <div className="flex flex-wrap justify-center gap-3 pt-2">
-              <Link href="/app#write" className="btn btn-primary text-base sm:text-lg">
+              <Link
+                href="/app#write"
+                className="btn btn-primary text-base transition duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] sm:text-lg"
+              >
                 पहली चिट्ठी लिखें · Write a letter
               </Link>
               <a
                 href="#film"
-                className="btn border-[#ffd37a]/80 bg-black/20 text-[#fff7e6] hover:bg-black/35"
+                className="btn border-[#ffd37a]/80 bg-black/20 text-[#fff7e6] transition duration-200 hover:-translate-y-0.5 hover:bg-black/35 active:translate-y-0 active:scale-[0.98]"
               >
                 Watch film
               </a>
@@ -81,7 +89,7 @@ export default function Landing() {
           {LANGS.map(l => (
             <li
               key={l.code}
-              className="rounded-full border border-line bg-card px-3.5 py-1 text-sm shadow-2xs"
+              className="rounded-full border border-line bg-card px-3.5 py-1 text-sm shadow-2xs transition duration-150 hover:-translate-y-0.5 hover:border-genda"
             >
               {l.native}
             </li>
@@ -97,7 +105,7 @@ export default function Landing() {
               Voice letters, cross-language replies, live talk, and family memories.
             </p>
           </div>
-          <div className="card !my-0 overflow-hidden p-2.5 sm:p-4">
+          <div className="card !my-0 overflow-hidden p-2.5 transition duration-200 hover:border-genda/70 sm:p-4">
             <video
               src="/chitthi-film-720p.mp4"
               controls
@@ -114,7 +122,10 @@ export default function Landing() {
           </h2>
           <ol className="grid gap-4 md:grid-cols-3">
             {STEPS.map(([num, title, desc]) => (
-              <li key={num} className="card airmail !my-0 flex flex-col gap-1.5">
+              <li
+                key={num}
+                className="card airmail !my-0 flex flex-col gap-1.5 transition duration-200 hover:-translate-y-1"
+              >
                 <span className="font-display text-3xl text-genda">{num}</span>
                 <h3 className="font-display text-xl">{title}</h3>
                 <p className="text-sm text-muted sm:text-base">{desc}</p>
@@ -131,7 +142,7 @@ export default function Landing() {
             {FEATURES.map(([title, desc]) => (
               <article
                 key={title}
-                className="card !my-0 border-t-4 border-t-genda transition hover:-translate-y-0.5"
+                className="card !my-0 border-t-4 border-t-genda transition duration-200 hover:-translate-y-1 hover:border-t-sindoor"
               >
                 <h3 className="font-semibold">{title}</h3>
                 <p className="mt-1 text-sm text-muted">{desc}</p>
@@ -148,7 +159,7 @@ export default function Landing() {
             {USES.map(([title, desc]) => (
               <article
                 key={title}
-                className="card !my-0 rounded-t-[2.5rem] text-center"
+                className="card !my-0 rounded-t-[2.5rem] text-center transition duration-200 hover:-translate-y-1 hover:border-neela"
               >
                 <h3 className="font-display text-xl text-neela">{title}</h3>
                 <p className="mt-1 text-sm text-muted">{desc}</p>
@@ -157,12 +168,15 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="card !my-0 border-l-[6px] border-l-sindoor text-center">
+        <section className="card !my-0 border-l-[6px] border-l-sindoor text-center transition duration-200 hover:border-l-genda">
           <h2 className="font-display text-2xl">आज ही किसी को याद कीजिए</h2>
           <p className="mx-auto mt-1 max-w-lg text-sm text-muted sm:text-base">
             Your family list stays in your browser; voice and text are processed with Sarvam AI.
           </p>
-          <Link href="/app" className="btn btn-primary mt-4">
+          <Link
+            href="/app"
+            className="btn btn-primary mt-4 transition duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98]"
+          >
             शुरू करें · Get started
           </Link>
         </section>
