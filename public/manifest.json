@@ -1,0 +1,20 @@
+{
+  "name": "चिट्ठी Chitthi",
+  "short_name": "चिट्ठी",
+  "description": "Speak yours, they hear theirs. Voice letters and two-way conversations across Indian languages.",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#fbf4e4",
+  "theme_color": "#b83a22",
+  "lang": "hi",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
