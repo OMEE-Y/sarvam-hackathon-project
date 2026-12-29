@@ -203,6 +203,8 @@ export function Write({ to }: { to?: string }) {
     await publishLetter(text, ready?.text === text ? ready.audio : undefined);
   }
 
+  const hasLetterText = Boolean(theirs.trim() || mine.trim());
+
   return (
     <div className="space-y-4">
       <Title
@@ -484,7 +486,7 @@ export function Write({ to }: { to?: string }) {
           </div>
         )}
 
-        {(theirs.trim() || mine.trim() || ready) && (
+        {(ready || hasLetterText) && (
           <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             {ready && (
               <Button
@@ -509,18 +511,22 @@ export function Write({ to }: { to?: string }) {
                 ऑडियो · Audio
               </Button>
             )}
-            <Button className="w-full justify-center sm:w-auto" onClick={downloadPostcard}>
-              <ImageIcon className="size-4 shrink-0" weight="bold" aria-hidden="true" />
-              पोस्टकार्ड · Postcard
-            </Button>
-            <Button
-              variant="mor"
-              className="w-full justify-center sm:w-auto"
-              onClick={sharePostcardToWhatsApp}
-            >
-              <ShareNetwork className="size-4 shrink-0" weight="bold" aria-hidden="true" />
-              WhatsApp पोस्टकार्ड
-            </Button>
+            {hasLetterText && (
+              <>
+                <Button className="w-full justify-center sm:w-auto" onClick={downloadPostcard}>
+                  <ImageIcon className="size-4 shrink-0" weight="bold" aria-hidden="true" />
+                  पोस्टकार्ड · Postcard
+                </Button>
+                <Button
+                  variant="mor"
+                  className="w-full justify-center sm:w-auto"
+                  onClick={sharePostcardToWhatsApp}
+                >
+                  <ShareNetwork className="size-4 shrink-0" weight="bold" aria-hidden="true" />
+                  WhatsApp पोस्टकार्ड
+                </Button>
+              </>
+            )}
           </div>
         )}
 

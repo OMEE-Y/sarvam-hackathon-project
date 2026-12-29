@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Cake,
   ChatCircleDots,
@@ -270,6 +270,15 @@ function Backup() {
     fileName: string;
   } | null>(null);
 
+  useEffect(() => {
+    if (!pendingBackup) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPendingBackup(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pendingBackup]);
+
   function applyRestore() {
     if (!pendingBackup) return;
     update(() => pendingBackup.data);
@@ -407,6 +416,15 @@ export function Family() {
   const db = useDb();
   const [editing, setEditing] = useState<Member | null>(null);
   const [toDelete, setToDelete] = useState<Member | null>(null);
+
+  useEffect(() => {
+    if (!toDelete) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setToDelete(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [toDelete]);
 
   const stats = [
     [streak([...db.calls, ...db.letters].map(x => x.at)), 'दिन · streak'],

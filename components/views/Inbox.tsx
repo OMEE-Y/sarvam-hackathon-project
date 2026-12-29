@@ -63,7 +63,7 @@ function Letter({ l }: { l: SentLetter }) {
         letters: d.letters.filter(x => x.id !== l.id),
       }));
       setConfirmDelete(false);
-      toast('Letter deleted');
+      toast('चिट्ठी हटा दी गई · Letter deleted');
     } finally {
       setDeleting(false);
     }
@@ -157,7 +157,7 @@ function Letter({ l }: { l: SentLetter }) {
           onClick={handlePlayAudio}
         >
           <Play className="size-4 shrink-0" weight="fill" aria-hidden="true" />
-          {loadingAudio ? 'Loading audio...' : 'Listen'}
+          {loadingAudio ? 'सुन रहे हैं… Loading audio' : 'सुनें · Listen'}
         </Button>
 
         {l.shareId && l.token && (
@@ -168,7 +168,7 @@ function Letter({ l }: { l: SentLetter }) {
             onClick={handleFetchReplies}
           >
             <EnvelopeOpen className="size-4 shrink-0" weight="bold" aria-hidden="true" />
-            {loadingReplies ? 'Checking...' : 'Check replies'}
+            {loadingReplies ? 'देख रहे हैं… Checking' : 'जवाब देखें · Check replies'}
           </Button>
         )}
 
@@ -177,11 +177,11 @@ function Letter({ l }: { l: SentLetter }) {
             className="w-full justify-center sm:w-auto"
             onClick={async () => {
               await navigator.clipboard.writeText(`${location.origin}/l/${l.shareId}`);
-              toast('Link copied');
+              toast('लिंक कॉपी हो गया · Link copied');
             }}
           >
             <LinkSimple className="size-4 shrink-0" weight="bold" aria-hidden="true" />
-            Copy link
+            लिंक कॉपी करें · Copy link
           </Button>
         )}
 
@@ -190,7 +190,7 @@ function Letter({ l }: { l: SentLetter }) {
           onClick={() => setConfirmDelete(true)}
         >
           <Trash className="size-4 shrink-0" weight="bold" aria-hidden="true" />
-          Delete
+          हटाएँ · Delete
         </Button>
       </div>
 
@@ -218,7 +218,7 @@ function Letter({ l }: { l: SentLetter }) {
                   id={`delete-letter-${l.id}`}
                   className="font-display text-xl text-sindoor"
                 >
-                  Delete letter
+                  चिट्ठी हटाएँ · Delete letter
                 </h2>
                 <p className="mt-1.5 text-sm leading-relaxed text-muted">
                   Delete this letter to <b className="text-ink">{l.to}</b>? Its share link
@@ -242,7 +242,7 @@ function Letter({ l }: { l: SentLetter }) {
                 disabled={deleting}
                 onClick={() => setConfirmDelete(false)}
               >
-                Cancel
+                रद्द · Cancel
               </Button>
               <button
                 type="button"
@@ -251,7 +251,7 @@ function Letter({ l }: { l: SentLetter }) {
                 className="btn btn-primary w-full justify-center sm:w-auto"
               >
                 <Trash size={16} weight="bold" aria-hidden="true" />
-                {deleting ? 'Deleting...' : 'Delete'}
+                {deleting ? 'हटा रहे हैं…' : 'हटाएँ · Delete'}
               </button>
             </div>
           </div>
@@ -260,14 +260,14 @@ function Letter({ l }: { l: SentLetter }) {
 
       {replies && replies.length === 0 && (
         <div className="rounded-xl border border-dashed border-black/15 bg-paper/60 p-3.5 text-center text-sm text-muted">
-          No replies yet.
+          अभी कोई जवाब नहीं · No replies yet.
         </div>
       )}
 
       {replies && replies.length > 0 && (
         <div className="space-y-3 border-t border-black/10 pt-3">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-            Replies ({replies.length})
+            जवाब · Replies ({replies.length})
           </p>
           {replies.map(r => {
             const replyIdeas = ideasByReply[r.id] ?? [];
@@ -292,7 +292,7 @@ function Letter({ l }: { l: SentLetter }) {
                 {r.audio && <Player blob={fromB64(r.audio, replyMime)} autoPlay={false} />}
 
                 <div className="flex flex-col gap-2 pt-0.5 sm:flex-row sm:flex-wrap sm:items-center">
-                  <Listen text={r.translated} lang={db.profile.lang} label="Listen" />
+                  <Listen text={r.translated} lang={db.profile.lang} label="सुनें · Listen" />
                   <Button
                     className="w-full justify-center sm:w-auto"
                     disabled={isLoadingIdeas}
@@ -303,14 +303,14 @@ function Letter({ l }: { l: SentLetter }) {
                       weight="bold"
                       aria-hidden="true"
                     />
-                    {isLoadingIdeas ? 'Thinking...' : 'Suggest a reply'}
+                    {isLoadingIdeas ? 'सोच रहे हैं… Thinking' : 'जवाब सुझाइए · Suggest a reply'}
                   </Button>
                 </div>
 
                 {replyIdeas.length > 0 && (
                   <div className="space-y-1.5 border-t border-black/10 pt-2.5">
                     <p className="text-xs font-medium text-muted">
-                      Suggested replies (tap to copy)
+                      सुझाए गए जवाब · Suggested replies (tap to copy)
                     </p>
                     <div className="flex flex-wrap gap-2">
                       {replyIdeas.map((idea, i) => (
@@ -319,7 +319,7 @@ function Letter({ l }: { l: SentLetter }) {
                           type="button"
                           onClick={async () => {
                             await navigator.clipboard.writeText(idea);
-                            toast('Reply copied');
+                            toast('जवाब कॉपी हो गया · Reply copied');
                           }}
                           className="rounded-full border border-mor/25 bg-card px-3 py-1.5 text-left text-xs font-medium text-ink transition hover:border-mor hover:bg-mor/5 active:scale-[0.99] sm:text-sm"
                         >
@@ -343,17 +343,17 @@ export function Inbox() {
 
   return (
     <div className="space-y-4">
-      <Title hi="Inbox" en="Your letters and the replies that came back." />
+      <Title hi="मेरी डाक" en="Your letters and the replies that came back." />
 
       {db.letters.length === 0 ? (
         <Card className="py-8 text-center">
-          <p className="text-base font-medium text-ink">No letters yet.</p>
+          <p className="text-base font-medium text-ink">अभी कोई चिट्ठी नहीं · No letters yet.</p>
           <p className="mt-1 text-sm text-muted">
             Start a letter in any language and check back here for replies.
           </p>
           <div className="mt-4 flex justify-center">
             <a className="btn btn-primary w-full justify-center sm:w-auto" href="#write">
-              Write one
+              चिट्ठी लिखें · Write one
             </a>
           </div>
         </Card>

@@ -7,6 +7,9 @@ import type { Lang } from '../languages';
 const BASE = 'https://api.sarvam.ai';
 const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
 const MAX_ATTEMPTS = 2;
+const TOTAL_BUDGET_MS = 50_000;
+const LOOP_BUDGET_MS = 52_000;
+const MIN_CHUNK_WINDOW_MS = 2_500;
 
 const FRIENDLY: Record<number, string> = {
   402: 'Sarvam credits are over. Add credits on the Indus dashboard.',
@@ -14,40 +17,81 @@ const FRIENDLY: Record<number, string> = {
   429: 'Sarvam is busy. Wait a few seconds and try again.',
 };
 
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+const sleep = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    if (ms <= 0) {
+      resolve();
+      return;
+    }
+    if (signal?.aborted) {
+      reject(signal.reason ?? new DOMException('Timed out', 'TimeoutError'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      cleanup();
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason ?? new DOMException('Timed out', 'TimeoutError'));
+    };
+    const cleanup = () => signal?.removeEventListener('abort', onAbort);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 
 async function call(
   path: string,
   init: RequestInit | (() => RequestInit) = {}
 ): Promise<any> {
+  const budgetSignal = AbortSignal.timeout(TOTAL_BUDGET_MS);
+  const deadline = Date.now() + TOTAL_BUDGET_MS;
   let lastError: unknown;
 
+  const remainingMs = () => deadline - Date.now();
+  const isBudgetError = (err: unknown) =>
+    budgetSignal.aborted ||
+    (err instanceof DOMException &&
+      (err.name === 'TimeoutError' || err.name === 'AbortError'));
+
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    const left = remainingMs();
+    if (left <= 0 || budgetSignal.aborted) {
+      throw new ApiError(504, 'Sarvam took too long to respond. Try again.');
+    }
+
     const resolvedInit = typeof init === 'function' ? init() : init;
+    const attemptSignal = AbortSignal.any([budgetSignal, AbortSignal.timeout(left)]);
     let res: Response;
 
     try {
       res = await fetch(BASE + path, {
         ...resolvedInit,
         cache: 'no-store',
-        signal: AbortSignal.timeout(55_000),
+        signal: attemptSignal,
         headers: {
           'api-subscription-key': apiKey(),
           ...(resolvedInit.headers as Record<string, string> | undefined),
         },
       });
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'TimeoutError') {
+      if (isBudgetError(err)) {
         lastError = new ApiError(504, 'Sarvam took too long to respond. Try again.');
+        if (budgetSignal.aborted || remainingMs() <= 0) {
+          throw lastError;
+        }
       } else {
         lastError = new ApiError(
           502,
           'Could not reach Sarvam. Check your network and try again.'
         );
       }
-      if (attempt < MAX_ATTEMPTS) {
-        await sleep(700 * attempt);
-        continue;
+      if (attempt < MAX_ATTEMPTS && remainingMs() > 150) {
+        try {
+          await sleep(Math.min(700 * attempt, remainingMs()), budgetSignal);
+          continue;
+        } catch {
+          throw new ApiError(504, 'Sarvam took too long to respond. Try again.');
+        }
       }
       throw lastError;
     }
@@ -55,9 +99,13 @@ async function call(
     const data: any = await res.json().catch(() => ({}));
     if (res.ok) return data;
 
-    if (RETRYABLE_STATUSES.has(res.status) && attempt < MAX_ATTEMPTS) {
-      await sleep(800 * attempt);
-      continue;
+    if (RETRYABLE_STATUSES.has(res.status) && attempt < MAX_ATTEMPTS && remainingMs() > 150) {
+      try {
+        await sleep(Math.min(800 * attempt, remainingMs()), budgetSignal);
+        continue;
+      } catch {
+        throw new ApiError(504, 'Sarvam took too long to respond. Try again.');
+      }
     }
 
     const detail =
@@ -81,8 +129,8 @@ const post = (b: unknown): RequestInit => ({
 });
 
 /**
- * Strips Markdown, raw URLs, and formatting symbols so TTS reads natural words
- * instead of spelling out symbols or links.
+- Strips Markdown, raw URLs, and formatting symbols so TTS reads natural words
+- instead of spelling out symbols or links.
  */
 export function sanitizeSpokenText(input: string): string {
   return input
@@ -186,7 +234,15 @@ export async function translate(o: {
   if (isDemo()) return demo.translate(trimmed, o.target);
 
   const parts: string[] = [];
-  for (const input of chunk(trimmed, 1000)) {
+  const pieces = chunk(trimmed, 1000);
+  const loopDeadline = Date.now() + LOOP_BUDGET_MS;
+
+  for (let i = 0; i < pieces.length; i++) {
+    const input = pieces[i];
+    if (i > 0 && loopDeadline - Date.now() < MIN_CHUNK_WINDOW_MS) {
+      parts.push(input);
+      continue;
+    }
     try {
       const d = await call('/translate', () =>
         post({
@@ -208,6 +264,8 @@ export async function translate(o: {
         /same|different/i.test(e.message)
       ) {
         parts.push(input);
+      } else if (i > 0 && e instanceof ApiError && e.status === 504) {
+        parts.push(input);
       } else {
         throw e;
       }
@@ -227,7 +285,15 @@ export async function transliterate(
   if (isDemo()) return `[demo romanised] ${trimmed}`;
 
   const parts: string[] = [];
-  for (const input of chunk(trimmed, 1000)) {
+  const pieces = chunk(trimmed, 1000);
+  const loopDeadline = Date.now() + LOOP_BUDGET_MS;
+
+  for (let i = 0; i < pieces.length; i++) {
+    const input = pieces[i];
+    if (i > 0 && loopDeadline - Date.now() < MIN_CHUNK_WINDOW_MS) {
+      parts.push(input);
+      continue;
+    }
     const d = await call('/transliterate', () =>
       post({ input, source_language_code: source, target_language_code: target })
     );
@@ -251,8 +317,14 @@ export async function textToSpeech(
   const model = speaker.includes('_') ? 'bulbul:v4-flash' : 'bulbul:v3';
   const safePace = clampPace(pace);
   const buffers: Buffer[] = [];
+  const pieces = chunk(cleanText, 2500);
+  const loopDeadline = Date.now() + LOOP_BUDGET_MS;
 
-  for (const part of chunk(cleanText, 2500)) {
+  for (let i = 0; i < pieces.length; i++) {
+    const part = pieces[i];
+    if (i > 0 && loopDeadline - Date.now() < MIN_CHUNK_WINDOW_MS) {
+      break;
+    }
     const d = await call('/text-to-speech', () =>
       post({
         text: part,
@@ -268,6 +340,10 @@ export async function textToSpeech(
       throw new ApiError(502, 'Sarvam returned empty audio.');
     }
     buffers.push(Buffer.from(clip, 'base64'));
+  }
+
+  if (buffers.length === 0) {
+    throw new ApiError(504, 'Sarvam took too long to generate audio. Try again.');
   }
 
   return { audio: Buffer.concat(buffers).toString('base64'), mime: 'audio/mpeg' };

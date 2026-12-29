@@ -27,7 +27,7 @@ export const POST = (req: Request, { params }: { params: Promise<{ id: string }>
 
     if (hasAudio && b.audio) {
       audio = b.audio;
-      mime = (b.mime || b.mimeType || 'audio/webm').split(';')[0]?.trim() || 'audio/webm';
+      mime = (b.mime || b.mimeType || 'audio/wav').split(';')[0]?.trim() || 'audio/wav';
       const heard = await speechToText(audio, 'unknown', mime);
       transcript = heard.transcript.trim();
       sourceLang = heard.language ?? 'auto';
@@ -40,11 +40,18 @@ export const POST = (req: Request, { params }: { params: Promise<{ id: string }>
       }
     }
 
-    const translatedText = await translate({
-      text: transcript,
-      source: sourceLang,
-      target: letter.senderLanguage as Lang,
-    });
+    let translatedText = transcript;
+    if (sourceLang !== letter.senderLanguage) {
+      try {
+        translatedText = await translate({
+          text: transcript,
+          source: sourceLang,
+          target: letter.senderLanguage as Lang,
+        });
+      } catch {
+        translatedText = transcript;
+      }
+    }
 
     const translated = translatedText || transcript;
     const replyCount = await addReply(id, {

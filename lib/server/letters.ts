@@ -115,9 +115,10 @@ export async function createLetter(letter: Letter) {
 
 export async function getLetter(id: string): Promise<Letter> {
   const safeId = assertValidId(id);
+  const usingMongo = ready();
   let letter: Letter | null = null;
 
-  if (ready()) {
+  if (usingMongo) {
     const doc = await (await collection()).findOne({ _id: safeId });
     letter = doc
       ? {
@@ -141,7 +142,14 @@ export async function getLetter(id: string): Promise<Letter> {
     }
   }
 
-  if (!letter || new Date(letter.expiresAt).getTime() <= Date.now()) {
+  if (!letter) {
+    throw new ApiError(404, 'This letter has expired or was removed.');
+  }
+
+  if (new Date(letter.expiresAt).getTime() <= Date.now()) {
+    if (!usingMongo) {
+      await rm(file(safeId), { force: true }).catch(() => {});
+    }
     throw new ApiError(404, 'This letter has expired or was removed.');
   }
 
