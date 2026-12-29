@@ -3,9 +3,11 @@
 import { useEffect, useState } from 'react';
 import {
   EnvelopeOpen,
+  Image as ImageIcon,
   Lightbulb,
   LinkSimple,
   Play,
+  ShareNetwork,
   Trash,
   X,
 } from '@phosphor-icons/react';
@@ -17,8 +19,10 @@ import {
   delAudio,
   type SentLetter,
 } from '@/lib/client/store';
-import { api, fromB64, speak } from '@/lib/client/api';
+import { api, download, fromB64, speak } from '@/lib/client/api';
 import { langNative } from '@/lib/languages';
+import { festival } from '@/lib/festivals';
+import { postcard } from '@/lib/client/postcard';
 import type { Reply } from '@/lib/server/letters';
 
 function Letter({ l }: { l: SentLetter }) {
@@ -32,6 +36,11 @@ function Letter({ l }: { l: SentLetter }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
+  const [postcardBlob, setPostcardBlob] = useState<Blob | null>(null);
+  const [postcardUrl, setPostcardUrl] = useState<string | null>(null);
+  const [makingPostcard, setMakingPostcard] = useState(false);
+  const [sharingPostcard, setSharingPostcard] = useState(false);
+
   useEffect(() => {
     if (!confirmDelete) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -42,6 +51,89 @@ function Letter({ l }: { l: SentLetter }) {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [confirmDelete, deleting]);
+
+  useEffect(() => {
+    if (!postcardBlob) {
+      setPostcardUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(postcardBlob);
+    setPostcardUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [postcardBlob]);
+
+  const colors = festival((l as SentLetter & { festival?: string }).festival).colors;
+
+  async function ensurePostcardBlob(): Promise<Blob> {
+    if (postcardBlob) return postcardBlob;
+    const text = l.text.trim();
+    if (!text) throw new Error('No letter text to render a postcard.');
+    const blob = await postcard(text, l.to, colors);
+    setPostcardBlob(blob);
+    return blob;
+  }
+
+  async function handleShowOrDownloadPostcard(forceDownload = false) {
+    if (makingPostcard) return;
+    try {
+      setMakingPostcard(true);
+      const blob = await ensurePostcardBlob();
+      if (forceDownload || postcardBlob) {
+        download(blob, `chitthi-postcard-${l.to.replace(/\s+/g, '-').toLowerCase()}.png`);
+        toast('पोस्टकार्ड डाउनलोड हो गया · Postcard downloaded');
+      } else {
+        toast('पोस्टकार्ड तैयार है · Postcard ready');
+      }
+    } finally {
+      setMakingPostcard(false);
+    }
+  }
+
+  async function handleSharePostcard() {
+    if (sharingPostcard) return;
+    try {
+      setSharingPostcard(true);
+      const blob = await ensurePostcardBlob();
+      const shareUrl = l.shareId ? `${location.origin}/l/${l.shareId}` : '';
+      const caption = shareUrl
+        ? `${l.to}, आपके लिए एक चिट्ठी · ${shareUrl}`
+        : `${l.to}, आपके लिए चिट्ठी पोस्टकार्ड`;
+      const file = new File([blob], 'chitthi-postcard.png', { type: 'image/png' });
+
+      if (
+        typeof navigator !== 'undefined' &&
+        typeof navigator.share === 'function' &&
+        (!navigator.canShare || navigator.canShare({ files: [file] }))
+      ) {
+        try {
+          await navigator.share({
+            files: [file],
+            text: caption,
+          });
+          toast('पोस्टकार्ड साझा किया गया · Postcard shared');
+          return;
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') {
+            return;
+          }
+        }
+      }
+
+      download(blob, 'chitthi-postcard.png');
+      const member = db.family.find(m => m.name === l.to || m.relation === l.to);
+      const digits = member?.phone.replace(/\D/g, '') ?? '';
+      const waNumber = digits.length === 10 ? `91${digits}` : digits;
+      const waBase = waNumber ? `https://wa.me/${waNumber}` : 'https://wa.me/';
+      window.open(
+        `${waBase}?text=${encodeURIComponent(caption)}`,
+        '_blank',
+        'noopener'
+      );
+      toast('PNG saved — attach chitthi-postcard.png in WhatsApp');
+    } finally {
+      setSharingPostcard(false);
+    }
+  }
 
   async function handleDelete() {
     if (deleting) return;
@@ -186,6 +278,25 @@ function Letter({ l }: { l: SentLetter }) {
         )}
 
         <Button
+          className="w-full justify-center sm:w-auto"
+          disabled={makingPostcard}
+          onClick={() => handleShowOrDownloadPostcard(false)}
+        >
+          <ImageIcon className="size-4 shrink-0" weight="bold" aria-hidden="true" />
+          {makingPostcard ? 'तैयार हो रहा है…' : 'पोस्टकार्ड · Postcard'}
+        </Button>
+
+        <Button
+          variant="mor"
+          className="w-full justify-center sm:w-auto"
+          disabled={sharingPostcard}
+          onClick={handleSharePostcard}
+        >
+          <ShareNetwork className="size-4 shrink-0" weight="bold" aria-hidden="true" />
+          {sharingPostcard ? 'साझा हो रहा है…' : 'Share postcard'}
+        </Button>
+
+        <Button
           className="w-full justify-center text-sindoor sm:ml-auto sm:w-auto"
           onClick={() => setConfirmDelete(true)}
         >
@@ -193,6 +304,45 @@ function Letter({ l }: { l: SentLetter }) {
           हटाएँ · Delete
         </Button>
       </div>
+
+      {postcardUrl && (
+        <div className="space-y-2.5 rounded-xl border border-line bg-paper p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-muted">
+              पोस्टकार्ड · Postcard preview
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                className="min-h-9 px-3 py-1 text-xs"
+                onClick={() => handleShowOrDownloadPostcard(true)}
+              >
+                Download PNG
+              </Button>
+              <Button
+                variant="mor"
+                className="min-h-9 px-3 py-1 text-xs"
+                disabled={sharingPostcard}
+                onClick={handleSharePostcard}
+              >
+                Share
+              </Button>
+              <button
+                type="button"
+                aria-label="Hide postcard"
+                onClick={() => setPostcardBlob(null)}
+                className="btn btn-icon size-9"
+              >
+                <X size={16} weight="bold" />
+              </button>
+            </div>
+          </div>
+          <img
+            src={postcardUrl}
+            alt={`Postcard for ${l.to}`}
+            className="mx-auto max-h-96 w-auto rounded-lg border border-line object-contain shadow-xs"
+          />
+        </div>
+      )}
 
       {audio && (
         <div className="pt-1">
