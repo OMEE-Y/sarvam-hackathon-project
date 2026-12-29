@@ -1,3 +1,34 @@
+function wrapParagraphs(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxLineWidth: number
+): string[] {
+  const paragraphs = text.split(/\r?\n/);
+  const lines: string[] = [];
+
+  for (const para of paragraphs) {
+    const words = para.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) {
+      lines.push('');
+      continue;
+    }
+
+    let current = '';
+    for (const word of words) {
+      const candidate = current ? `${current} ${word}` : word;
+      if (ctx.measureText(candidate).width > maxLineWidth && current) {
+        lines.push(current);
+        current = word;
+      } else {
+        current = candidate;
+      }
+    }
+    if (current) lines.push(current);
+  }
+
+  return lines.length > 0 ? lines : [''];
+}
+
 export async function postcard(text: string, to: string, colors: [string, string]) {
   const width = 1080;
   const height = 1350;
@@ -11,11 +42,16 @@ export async function postcard(text: string, to: string, colors: [string, string
   const cleanText = text.trim() || ' ';
   const recipient = to.trim() || 'Family';
 
-  await Promise.all([
-    document.fonts?.load('72px "Rozha One"', 'चिट्ठी'),
-    document.fonts?.load('48px Kalam', cleanText),
-    document.fonts?.load('40px Mukta', `${recipient} ${cleanText}`),
-  ]).catch(() => {});
+  if (document.fonts?.load) {
+    await Promise.race([
+      Promise.all([
+        document.fonts.load('72px "Rozha One"', 'चिट्ठी'),
+        document.fonts.load('48px Kalam', cleanText),
+        document.fonts.load('40px Mukta', `${recipient} ${cleanText}`),
+      ]).catch(() => {}),
+      new Promise<void>(resolve => setTimeout(resolve, 1500)),
+    ]);
+  }
 
   const grad = ctx.createLinearGradient(0, 0, width, height);
   grad.addColorStop(0, colors[0]);
@@ -34,9 +70,8 @@ export async function postcard(text: string, to: string, colors: [string, string
   ctx.fillText(`To: ${recipient}`, 90, 230, 900);
 
   const startY = 320;
-  const maxTextHeight = height - 40 - startY - 40; // keeps clear margin above bottom border
+  const maxTextHeight = height - 40 - startY - 40;
   const maxLineWidth = 890;
-  const words = cleanText.split(/\s+/);
 
   let fontSize = 52;
   let lineHeight = fontSize * 1.55;
@@ -45,17 +80,7 @@ export async function postcard(text: string, to: string, colors: [string, string
   while (fontSize >= 18) {
     ctx.font = `${fontSize}px Kalam, Mukta, sans-serif`;
     lineHeight = fontSize * 1.55;
-    lines = [''];
-
-    for (const word of words) {
-      const current = lines[lines.length - 1];
-      const candidate = current ? `${current} ${word}` : word;
-      if (ctx.measureText(candidate).width > maxLineWidth && current) {
-        lines.push(word);
-      } else {
-        lines[lines.length - 1] = candidate;
-      }
-    }
+    lines = wrapParagraphs(ctx, cleanText, maxLineWidth);
 
     if (lines.length * lineHeight <= maxTextHeight) {
       break;
@@ -76,7 +101,9 @@ export async function postcard(text: string, to: string, colors: [string, string
 
   ctx.fillStyle = '#2a2118';
   lines.forEach((line, idx) => {
-    ctx.fillText(line, 90, startY + idx * lineHeight, 900);
+    if (line) {
+      ctx.fillText(line, 90, startY + idx * lineHeight, 900);
+    }
   });
 
   return new Promise<Blob>((resolve, reject) => {
